@@ -72,10 +72,10 @@ export function ErrorPage({ error }: Pick<FallbackProps, "error">) {
           </P>
         </div>
 
-        <div className="hidden md:block md:max-w-64 lg:max-w-80 w-full aspect-suqare">
+        <div className="hidden md:block md:max-w-64 lg:max-w-80 w-full aspect-square">
           <img
-            src="/chirpy.svg"
-            alt="Chirpy the Meshtastic error"
+            src={`${import.meta.env.BASE_URL}haru-icon.svg`}
+            alt="Haru Client"
             className="max-w-full h-auto"
           />
         </div>
