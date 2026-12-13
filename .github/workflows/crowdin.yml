@@ -33,6 +33,7 @@ concurrency:
 
 jobs:
   sync:
+    if: github.repository == 'meshtastic/web'
     runs-on: ubuntu-latest
     env:
       # push uploads sources, schedule downloads, a manual run does what it's asked.
