@@ -13,7 +13,7 @@ ADC multiplier override, branding, and GitHub Pages subpath deployment.
 
 ## Preset safety
 
-See [PRESETS.md](PRESETS.md) for every field each preset changes. Apply stages the complete preset immediately and closes the pop-up, without a checklist or dedicated page. Fields merge into current records, preserving unrelated settings and drafts. HP preserves bold headings and sets a 60-second timeout; Hel-TXT enables long names and message bubbles; NRF-TXT uses US. All channel settings, modem preset (including Long Turbo), transmit settings, Ignore MQTT, and other LoRa tuning are preserved. HP and HP2 preserve the existing region.
+See [PRESETS.md](PRESETS.md) for every field each preset changes. Apply stages the complete preset immediately and closes the pop-up, without a checklist or dedicated page. Fields merge into current records, preserving unrelated settings and drafts. HP preserves bold headings and sets a 60-second timeout; Hel-TXT enables long names and message bubbles; NRF-TXT uses US. All presets enable Long Turbo and change only primary-channel position precision to 19 bits (Within 150 feet / 50 meters). Every other channel field and all secondary channels, transmit settings, Ignore MQTT, and other LoRa tuning are preserved. HP and HP2 preserve the existing region.
 
 Android files use whole-section imports and exclude LoRa entirely to avoid resetting modem and transmit values. Use the web client for safe region changes.
 

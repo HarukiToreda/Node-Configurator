@@ -149,7 +149,7 @@ function setPath(object: object, path: string[], value: unknown) {
 
 describe("selective presets", () => {
   it.each(presetCatalog)(
-    "$name preserves all channels, including an existing channel draft",
+    "$name changes only primary precision and Long Turbo, preserving existing drafts",
     async (preset) => {
       const { editor, commit } = fixture();
       editor.setChannel(
@@ -164,23 +164,31 @@ describe("selective presets", () => {
         }),
       );
       const before = structuredClone([...editor.channels.peek()]);
-      const dirtyBefore = [...editor.dirtyChannels.peek()];
+      before[0]![1].settings!.moduleSettings!.positionPrecision = 19;
+      editor.setRadioSection("lora", {
+        usePreset: false,
+        modemPreset: Protobuf.Config.Config_LoRaConfig_ModemPreset.LONG_FAST,
+      });
       expect(
-        getPresetChanges(preset.id).some((change) =>
-          change.id.startsWith("channels."),
-        ),
-      ).toBe(false);
+        getPresetChanges(preset.id)
+          .filter((change) => change.id.startsWith("channels."))
+          .map((change) => change.id),
+      ).toEqual(["channels.0.moduleSettings.positionPrecision"]);
       applyPreset(preset.id, { editor });
       expect([...editor.channels.peek()]).toEqual(before);
-      expect([...editor.dirtyChannels.peek()]).toEqual(dirtyBefore);
+      expect([...editor.dirtyChannels.peek()].sort()).toEqual([0, 1]);
+      expect(editor.radio.peek().lora?.usePreset).toBe(true);
+      expect(editor.radio.peek().lora?.modemPreset).toBe(
+        Protobuf.Config.Config_LoRaConfig_ModemPreset.LONG_TURBO,
+      );
       await editor.commit();
       const messages = commit.mock.calls[0]?.[0] ?? [];
-      // Save may send the user's existing draft, but never a preset channel edit.
+      // Save sends primary precision plus the user's existing private-channel draft.
       expect(
         messages.filter(
           (message) => message.payloadVariant.case === "setChannel",
         ),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
     },
   );
   it("applies the whole fixed preset without a field-selection step", () => {
@@ -205,7 +213,7 @@ describe("selective presets", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
-  it("sets NRF-TXT to US without changing any modem, transmit, or MQTT fields", () => {
+  it("sets NRF-TXT to US and enables Long Turbo while preserving transmit and MQTT fields", () => {
     const { editor } = fixture();
     editor.setRadioSection("lora", {
       modemPreset: Protobuf.Config.Config_LoRaConfig_ModemPreset.LONG_TURBO,
@@ -217,6 +225,7 @@ describe("selective presets", () => {
     applyPreset("nrf-txt", { editor });
     expect(editor.radio.peek().lora).toEqual({
       ...before,
+      usePreset: true,
       region: Protobuf.Config.Config_LoRaConfig_RegionCode.US,
     });
   });
@@ -234,9 +243,13 @@ describe("selective presets", () => {
         getPresetChanges(preset.id)
           .filter((change) => change.id.startsWith("radio.lora."))
           .map((change) => change.id),
-      ).toEqual(
-        ["nrf-txt", "hel-txt"].includes(preset.id) ? ["radio.lora.region"] : [],
-      );
+      ).toEqual([
+        "radio.lora.usePreset",
+        "radio.lora.modemPreset",
+        ...(["nrf-txt", "hel-txt"].includes(preset.id)
+          ? ["radio.lora.region"]
+          : []),
+      ]);
     }
   });
   for (const preset of presetCatalog) {

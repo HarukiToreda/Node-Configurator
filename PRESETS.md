@@ -2,16 +2,19 @@
 
 Open the Presets pop-up, choose a preset, and click **Apply preset** to stage every field listed for it, then review or edit on the normal settings tabs. Save sends all pending drafts to the node. There is no checkbox or confirmation step.
 
-All presets preserve every channel setting and the modem preset (including Long Turbo), transmit settings, Ignore MQTT, and other LoRa tuning. HP and HP2 also preserve the region; NRF-TXT and Hel-TXT set US. HP preserves bold headings and sets a 60-second screen timeout.
+All presets enable Long Turbo and set only the primary channel position precision to 19 bits (Within 150 feet / 50 meters), the closest option below Precise. Every other channel field, every secondary channel, transmit settings, Ignore MQTT, and other LoRa tuning are preserved. HP and HP2 also preserve the region; NRF-TXT and Hel-TXT set US. HP preserves bold headings and sets a 60-second screen timeout.
 
 Owner names gain a suffix derived from the connected node ID: four hexadecimal digits for long names, two for short names (one for HP2). Values below show prefixes.
 
-Fields absent from this inventory are preserved in the web client, including security keys, Wi-Fi, role, and all channels. Channel keys are shown in hex. Android downloads import whole sections, may reset additional fields within them, and exclude LoRa entirely.
+Fields absent from this inventory are preserved in the web client, including security keys, Wi-Fi, role, and channel names, encryption keys, roles, and MQTT flags. Android downloads import whole sections, may reset additional fields within them, and exclude LoRa entirely.
 
-## NRF-TXT (32 fields)
+## NRF-TXT (35 fields)
 
 | Field | Preset value |
 | --- | --- |
+| `radio.lora.usePreset` | On |
+| `radio.lora.modemPreset` | LONG_TURBO (10) |
+| `channels.0.moduleSettings.positionPrecision` | 19 (Within 150 feet / 50 meters) |
 | `radio.device.buzzerGpio` | 33 |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
 | `radio.display.screenOnSecs` | 60 |
@@ -45,10 +48,13 @@ Fields absent from this inventory are preserved in the web client, including sec
 | `cannedMessages` | Test\|👍\|👎\|😀\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 | `ringtone` | Bubble:d=16,o=5,b=140:a6,b6,d7 |
 
-## Hel-TXT (35 fields)
+## Hel-TXT (38 fields)
 
 | Field | Preset value |
 | --- | --- |
+| `radio.lora.usePreset` | On |
+| `radio.lora.modemPreset` | LONG_TURBO (10) |
+| `channels.0.moduleSettings.positionPrecision` | 19 (Within 150 feet / 50 meters) |
 | `radio.device.buzzerGpio` | 6 |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
 | `radio.display.screenOnSecs` | 60 |
@@ -85,10 +91,13 @@ Fields absent from this inventory are preserved in the web client, including sec
 | `cannedMessages` | Test\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 | `ringtone` | Bubble:d=16,o=5,b=140:a6,b6,d7 |
 
-## HP (9 fields)
+## HP (12 fields)
 
 | Field | Preset value |
 | --- | --- |
+| `radio.lora.usePreset` | On |
+| `radio.lora.modemPreset` | LONG_TURBO (10) |
+| `channels.0.moduleSettings.positionPrecision` | 19 (Within 150 feet / 50 meters) |
 | `radio.bluetooth.mode` | FIXED_PIN (1) |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
 | `radio.display.screenOnSecs` | 60 |
@@ -99,10 +108,13 @@ Fields absent from this inventory are preserved in the web client, including sec
 | `owner.shortName` | WP |
 | `cannedMessages` | Test\|👍\|👎\|😀\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 
-## HP2 (9 fields)
+## HP2 (12 fields)
 
 | Field | Preset value |
 | --- | --- |
+| `radio.lora.usePreset` | On |
+| `radio.lora.modemPreset` | LONG_TURBO (10) |
+| `channels.0.moduleSettings.positionPrecision` | 19 (Within 150 feet / 50 meters) |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
 | `radio.display.units` | IMPERIAL (1) |
 | `radio.display.use12hClock` | On |

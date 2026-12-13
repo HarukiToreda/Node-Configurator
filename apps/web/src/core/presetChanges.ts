@@ -123,13 +123,31 @@ function planPreset(
   for (const patch of presetPatches[id])
     addSection(patch.kind, patch.section, patch.values);
 
-  // A channel URL also carries LoRa defaults. Importing those would reset
-  // Long Turbo, transmission, MQTT, and unrelated tuning. Only region belongs
-  // to these presets; all other LoRa fields stay as read from the node.
-  if (id === "nrf-txt" || id === "hel-txt")
-    addSection("radio", "lora", {
-      region: Protobuf.Config.Config_LoRaConfig_RegionCode.US,
-    });
+  addSection("radio", "lora", {
+    usePreset: true,
+    modemPreset: Protobuf.Config.Config_LoRaConfig_ModemPreset.LONG_TURBO,
+    ...(id === "nrf-txt" || id === "hel-txt"
+      ? { region: Protobuf.Config.Config_LoRaConfig_RegionCode.US }
+      : {}),
+  });
+  // The sole channel edit: the nearest supported non-precise position level.
+  const primary = () => editor?.channels.peek().get(0);
+  changes.push({
+    id: "channels.0.moduleSettings.positionPrecision",
+    group: "Primary channel",
+    label: "Position precision",
+    value: 19,
+    current: primary()?.settings?.moduleSettings?.positionPrecision,
+    available: !context || !!primary()?.settings,
+    apply: () => {
+      const channel = clone(Protobuf.Channel.ChannelSchema, primary()!);
+      channel.settings!.moduleSettings ??= create(
+        Protobuf.Channel.ModuleSettingsSchema,
+      );
+      channel.settings!.moduleSettings.positionPrecision = 19;
+      editor!.setChannel(channel);
+    },
+  });
 
   const owner = editor?.owner.peek() ?? context?.myNode?.user;
   const suffix =

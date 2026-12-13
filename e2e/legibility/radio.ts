@@ -30,7 +30,7 @@ export class AuditRadio {
       role: P.Channel.Channel_Role.PRIMARY,
       settings: {
         psk: new Uint8Array([1]),
-        moduleSettings: { positionPrecision: 19 },
+        moduleSettings: { positionPrecision: 32 },
       },
     }),
   ];
@@ -49,7 +49,7 @@ export class AuditRadio {
     Object.assign(this.configs.get("lora"), {
       region: P.Config.Config_LoRaConfig_RegionCode.US,
       usePreset: true,
-      modemPreset: P.Config.Config_LoRaConfig_ModemPreset.LONG_TURBO,
+      modemPreset: P.Config.Config_LoRaConfig_ModemPreset.LONG_FAST,
       txEnabled: false,
       txPower: 12,
       ignoreMqtt: false,
@@ -157,7 +157,10 @@ export class AuditRadio {
       P.Admin.AdminMessageSchema,
       packet.payloadVariant.value.payload,
     ).payloadVariant;
-    if (admin.case === "setChannel") this.channelWrites++;
+    if (admin.case === "setChannel") {
+      this.channelWrites++;
+      this.channels[admin.value.index] = admin.value;
+    }
     if (admin.case === "getOwnerRequest")
       return [
         this.reply(packet, { case: "getOwnerResponse", value: this.owner }),

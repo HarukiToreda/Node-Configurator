@@ -250,11 +250,13 @@ test("stale or unavailable translation JSON cannot expose sidebar.title", async 
   await assertLegible(page, "stale translation cache");
 });
 
-test("one-click presets preserve Long Turbo and can be checked on their normal tabs", async ({
+test("one-click presets set Long Turbo and can be checked on their normal tabs", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
   const radio = new AuditRadio();
+  const expectedChannels = structuredClone(radio.channels);
+  expectedChannels[0]!.settings!.moduleSettings!.positionPrecision = 19;
   await connect(page, info, radio);
   await page.evaluate(
     (url) => {
@@ -296,7 +298,11 @@ test("one-click presets preserve Long Turbo and can be checked on their normal t
   expect(radio.configs.get("lora").txEnabled).toBe(false);
   expect(radio.configs.get("lora").txPower).toBe(12);
   expect(radio.configs.get("lora").ignoreMqtt).toBe(false);
-  expect(radio.channelWrites).toBe(0);
+  expect(radio.channelWrites).toBe(1);
+  expect(radio.channels).toEqual(expectedChannels);
+  expect(radio.channels[0]?.settings?.moduleSettings?.positionPrecision).toBe(
+    19,
+  );
   await assertLegible(page, "saved preset");
 });
 
