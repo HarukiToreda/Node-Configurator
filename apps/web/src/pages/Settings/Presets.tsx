@@ -32,7 +32,7 @@ export const Presets = ({ onApplied }: { onApplied?: () => void }) => {
       toast({
         title: `${preset.name} applied`,
         description:
-          "Review the values on the Device, Module, LoRa, Channels, and User tabs. Save sends all pending changes to the node.",
+          "Review the values on the Device, Module, LoRa, and User tabs. Save sends all pending changes to the node.",
       });
     } catch (error) {
       toast({
@@ -46,8 +46,8 @@ export const Presets = ({ onApplied }: { onApplied?: () => void }) => {
     <div className="flex max-w-2xl flex-col gap-5">
       <p>
         Apply a preset, then review its settings on their normal tabs. The
-        existing modem preset, transmit settings, and Ignore MQTT setting are
-        preserved.
+        existing channels, modem preset, transmit settings, and Ignore MQTT
+        setting are preserved.
       </p>
       <label className="flex flex-col gap-2 font-medium">
         Preset

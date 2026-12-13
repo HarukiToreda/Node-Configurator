@@ -2,13 +2,13 @@
 
 Open the Presets pop-up, choose a preset, and click **Apply preset** to stage every field listed for it, then review or edit on the normal settings tabs. Save sends all pending drafts to the node. There is no checkbox or confirmation step.
 
-All presets preserve the modem preset (including Long Turbo), transmit settings, Ignore MQTT, and other LoRa tuning. HP and HP2 also preserve the region; NRF-TXT and Hel-TXT set US. HP preserves bold headings and sets a 60-second screen timeout.
+All presets preserve every channel setting and the modem preset (including Long Turbo), transmit settings, Ignore MQTT, and other LoRa tuning. HP and HP2 also preserve the region; NRF-TXT and Hel-TXT set US. HP preserves bold headings and sets a 60-second screen timeout.
 
 Owner names gain a suffix derived from the connected node ID: four hexadecimal digits for long names, two for short names (one for HP2). Values below show prefixes.
 
-Fields absent from this inventory are preserved in the web client, including security keys, Wi-Fi, role, and channels after slot 0. Channel keys are shown in hex. Android downloads import whole sections, may reset additional fields within them, and exclude LoRa entirely.
+Fields absent from this inventory are preserved in the web client, including security keys, Wi-Fi, role, and all channels. Channel keys are shown in hex. Android downloads import whole sections, may reset additional fields within them, and exclude LoRa entirely.
 
-## NRF-TXT (42 fields)
+## NRF-TXT (32 fields)
 
 | Field | Preset value |
 | --- | --- |
@@ -40,22 +40,12 @@ Fields absent from this inventory are preserved in the web client, including sec
 | `module.telemetry.airQualityInterval` | 300 |
 | `module.telemetry.deviceTelemetryEnabled` | On |
 | `radio.lora.region` | US (1) |
-| `channels.0.role` | PRIMARY (1) |
-| `channels.0.channelNum` | 0 |
-| `channels.0.psk` | 01 |
-| `channels.0.name` | (empty) |
-| `channels.0.id` | 0 |
-| `channels.0.uplinkEnabled` | Off |
-| `channels.0.downlinkEnabled` | Off |
-| `channels.0.useAead` | Off |
-| `channels.0.moduleSettings.positionPrecision` | 19 |
-| `channels.0.moduleSettings.isMuted` | Off |
 | `owner.longName` | NRF-TXT |
 | `owner.shortName` | NT |
 | `cannedMessages` | Test\|👍\|👎\|😀\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 | `ringtone` | Bubble:d=16,o=5,b=140:a6,b6,d7 |
 
-## Hel-TXT (45 fields)
+## Hel-TXT (35 fields)
 
 | Field | Preset value |
 | --- | --- |
@@ -90,22 +80,12 @@ Fields absent from this inventory are preserved in the web client, including sec
 | `module.telemetry.airQualityInterval` | 300 |
 | `module.telemetry.deviceTelemetryEnabled` | On |
 | `radio.lora.region` | US (1) |
-| `channels.0.role` | PRIMARY (1) |
-| `channels.0.channelNum` | 0 |
-| `channels.0.psk` | 01 |
-| `channels.0.name` | (empty) |
-| `channels.0.id` | 0 |
-| `channels.0.uplinkEnabled` | Off |
-| `channels.0.downlinkEnabled` | Off |
-| `channels.0.useAead` | Off |
-| `channels.0.moduleSettings.positionPrecision` | 19 |
-| `channels.0.moduleSettings.isMuted` | Off |
 | `owner.longName` | Hel-TXT |
 | `owner.shortName` | HT |
 | `cannedMessages` | Test\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 | `ringtone` | Bubble:d=16,o=5,b=140:a6,b6,d7 |
 
-## HP (19 fields)
+## HP (9 fields)
 
 | Field | Preset value |
 | --- | --- |
@@ -115,21 +95,11 @@ Fields absent from this inventory are preserved in the web client, including sec
 | `radio.display.units` | IMPERIAL (1) |
 | `radio.display.use12hClock` | On |
 | `radio.power.isPowerSaving` | On |
-| `channels.0.role` | PRIMARY (1) |
-| `channels.0.channelNum` | 0 |
-| `channels.0.psk` | 01 |
-| `channels.0.name` | (empty) |
-| `channels.0.id` | 0 |
-| `channels.0.uplinkEnabled` | Off |
-| `channels.0.downlinkEnabled` | Off |
-| `channels.0.useAead` | Off |
-| `channels.0.moduleSettings.positionPrecision` | 19 |
-| `channels.0.moduleSettings.isMuted` | Off |
 | `owner.longName` | Paper |
 | `owner.shortName` | WP |
 | `cannedMessages` | Test\|👍\|👎\|😀\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 
-## HP2 (19 fields)
+## HP2 (9 fields)
 
 | Field | Preset value |
 | --- | --- |
@@ -138,16 +108,6 @@ Fields absent from this inventory are preserved in the web client, including sec
 | `radio.display.use12hClock` | On |
 | `radio.bluetooth.mode` | FIXED_PIN (1) |
 | `module.externalNotification.nagTimeout` | 0 |
-| `channels.0.role` | PRIMARY (1) |
-| `channels.0.channelNum` | 0 |
-| `channels.0.psk` | 01 |
-| `channels.0.name` | (empty) |
-| `channels.0.id` | 0 |
-| `channels.0.uplinkEnabled` | Off |
-| `channels.0.downlinkEnabled` | Off |
-| `channels.0.useAead` | Off |
-| `channels.0.moduleSettings.positionPrecision` | 32 |
-| `channels.0.moduleSettings.isMuted` | Off |
 | `owner.longName` | HP2 |
 | `owner.shortName` | HP2 |
 | `cannedMessages` | Test\|👍\|👎\|😀\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |

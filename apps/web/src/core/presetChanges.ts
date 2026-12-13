@@ -131,64 +131,6 @@ function planPreset(
       region: Protobuf.Config.Config_LoRaConfig_RegionCode.US,
     });
 
-  for (const [index, imported] of (profile.channelUrl
-    ? decodeChannels(profile.channelUrl)
-    : decodeChannels(CHANNEL_URL)
-  ).entries()) {
-    const read = () => editor?.channels.peek().get(index);
-    const addChannelField = (path: string, value: unknown) => {
-      const getValue = () =>
-        path === "role"
-          ? read()?.role
-          : path.startsWith("moduleSettings.")
-            ? fields(read()?.settings?.moduleSettings)[path.split(".")[1]!]
-            : fields(read()?.settings)[path];
-      changes.push({
-        id: `channels.${index}.${path}`,
-        group: `Channel ${index}`,
-        label: label(path.replace("moduleSettings.", "")),
-        current: getValue(),
-        value,
-        available: !context || read() !== undefined,
-        apply: () => {
-          const channel = clone(Protobuf.Channel.ChannelSchema, read()!);
-          if (path === "role")
-            channel.role = value as Protobuf.Channel.Channel_Role;
-          else {
-            channel.settings ??= create(Protobuf.Channel.ChannelSettingsSchema);
-            if (path.startsWith("moduleSettings.")) {
-              channel.settings.moduleSettings ??= create(
-                Protobuf.Channel.ModuleSettingsSchema,
-              );
-              Object.assign(channel.settings.moduleSettings, {
-                [path.split(".")[1]!]: value,
-              });
-            } else Object.assign(channel.settings, { [path]: value });
-          }
-          editor!.setChannel(channel);
-        },
-      });
-    };
-    addChannelField(
-      "role",
-      index === 0
-        ? Protobuf.Channel.Channel_Role.PRIMARY
-        : Protobuf.Channel.Channel_Role.SECONDARY,
-    );
-    for (const [key, value] of Object.entries(imported)) {
-      if (key.startsWith("$")) continue;
-      if (key === "moduleSettings") {
-        for (const [field, fieldValue] of Object.entries(fields(value))) {
-          if (!field.startsWith("$"))
-            addChannelField(
-              `moduleSettings.${field}`,
-              field === "positionPrecision" && id !== "hp2" ? 19 : fieldValue,
-            );
-        }
-      } else addChannelField(key, value);
-    }
-  }
-
   const owner = editor?.owner.peek() ?? context?.myNode?.user;
   const suffix =
     owner?.id
@@ -254,21 +196,6 @@ function planPreset(
     });
   }
   return changes;
-}
-
-// The original four web presets use the same channel URL. Android exports
-// remain complete DeviceProfiles; they do not implement field selection.
-const CHANNEL_URL =
-  "https://meshtastic.org/e/#CgcSAQE6AgggEhYIARj6ASALKAU4AUADSAFQG2gBwAYB";
-function decodeChannels(url: string): Protobuf.Channel.ChannelSettings[] {
-  const encoded = new URL(url).hash
-    .slice(1)
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
-  return fromBinary(
-    Protobuf.AppOnly.ChannelSetSchema,
-    Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)),
-  ).settings;
 }
 
 export function getPresetChanges(

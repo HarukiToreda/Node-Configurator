@@ -10,7 +10,10 @@ function fixture() {
   const config = new Emitter<Protobuf.Config.Config>();
   const module = new Emitter<Protobuf.ModuleConfig.ModuleConfig>();
   const channel = new Emitter<Protobuf.Channel.Channel>();
-  const commit = vi.fn(async () => Result.ok(undefined));
+  const commit = vi.fn(
+    async (_messages: readonly Protobuf.Admin.AdminMessage[]) =>
+      Result.ok(undefined),
+  );
   const io: ConfigEditorIo = {
     onConfig: (fn) => config.subscribe(fn),
     onModuleConfig: (fn) => module.subscribe(fn),
@@ -145,6 +148,41 @@ function setPath(object: object, path: string[], value: unknown) {
 }
 
 describe("selective presets", () => {
+  it.each(presetCatalog)(
+    "$name preserves all channels, including an existing channel draft",
+    async (preset) => {
+      const { editor, commit } = fixture();
+      editor.setChannel(
+        create(Protobuf.Channel.ChannelSchema, {
+          ...editor.channels.peek().get(1)!,
+          settings: create(Protobuf.Channel.ChannelSettingsSchema, {
+            name: "Pending private channel",
+            psk: new Uint8Array([9, 8, 7]),
+            downlinkEnabled: true,
+            moduleSettings: { positionPrecision: 27 },
+          }),
+        }),
+      );
+      const before = structuredClone([...editor.channels.peek()]);
+      const dirtyBefore = [...editor.dirtyChannels.peek()];
+      expect(
+        getPresetChanges(preset.id).some((change) =>
+          change.id.startsWith("channels."),
+        ),
+      ).toBe(false);
+      applyPreset(preset.id, { editor });
+      expect([...editor.channels.peek()]).toEqual(before);
+      expect([...editor.dirtyChannels.peek()]).toEqual(dirtyBefore);
+      await editor.commit();
+      const messages = commit.mock.calls[0]?.[0] ?? [];
+      // Save may send the user's existing draft, but never a preset channel edit.
+      expect(
+        messages.filter(
+          (message) => message.payloadVariant.case === "setChannel",
+        ),
+      ).toHaveLength(1);
+    },
+  );
   it("applies the whole fixed preset without a field-selection step", () => {
     const { editor, commit } = fixture();
     editor.setRadioSection("display", { headingBold: true });

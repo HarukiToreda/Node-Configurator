@@ -296,6 +296,7 @@ test("one-click presets preserve Long Turbo and can be checked on their normal t
   expect(radio.configs.get("lora").txEnabled).toBe(false);
   expect(radio.configs.get("lora").txPower).toBe(12);
   expect(radio.configs.get("lora").ignoreMqtt).toBe(false);
+  expect(radio.channelWrites).toBe(0);
   await assertLegible(page, "saved preset");
 });
 

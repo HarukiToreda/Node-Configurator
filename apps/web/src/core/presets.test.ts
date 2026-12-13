@@ -1,9 +1,19 @@
 import { fromBinary } from "@bufbuild/protobuf";
 import { Protobuf } from "@core/protobuf.ts";
 import { describe, expect, it } from "vitest";
-import { buildAndroidPresetDownload } from "./presets";
+import { buildAndroidPresetDownload, presetCatalog } from "./presets";
 
 describe("buildAndroidPresetDownload", () => {
+  it.each(presetCatalog)(
+    "$name excludes channel changes from Android downloads",
+    (preset) => {
+      const profile = fromBinary(
+        Protobuf.ClientOnly.DeviceProfileSchema,
+        buildAndroidPresetDownload(preset.id).bytes,
+      );
+      expect(profile.channelUrl).toBeUndefined();
+    },
+  );
   it("exports the NRF-TXT Android profile in DeviceProfile format", () => {
     const download = buildAndroidPresetDownload("nrf-txt");
     const profile = fromBinary(

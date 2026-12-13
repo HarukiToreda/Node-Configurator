@@ -8,6 +8,7 @@ const ME = 0x0a0b600f;
 export class AuditRadio {
   handshakes = 0;
   writes: string[] = [];
+  channelWrites = 0;
   readonly configs = new Map<string, any>();
   readonly modules = new Map<string, any>();
   readonly owner = create(P.Mesh.UserSchema, {
@@ -156,6 +157,7 @@ export class AuditRadio {
       P.Admin.AdminMessageSchema,
       packet.payloadVariant.value.payload,
     ).payloadVariant;
+    if (admin.case === "setChannel") this.channelWrites++;
     if (admin.case === "getOwnerRequest")
       return [
         this.reply(packet, { case: "getOwnerResponse", value: this.owner }),

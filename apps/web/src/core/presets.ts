@@ -45,7 +45,7 @@ export const presetCatalog: readonly PresetDefinition[] = [
       "Loads your NRF-TXT baseline into the same editable draft system Haru Client uses.",
     highlights: [
       "Sets device, display, bluetooth, position, external notification, telemetry, and US region.",
-      "Imports the channel URL into channel drafts.",
+      "Preserves every channel setting.",
       "Builds owner long/short names from the connected node id.",
       "Queues canned messages and ringtone so Save pushes them with the rest of the preset.",
     ],
@@ -57,7 +57,7 @@ export const presetCatalog: readonly PresetDefinition[] = [
       "Loads your Hel-TXT baseline with Heltec-friendly buzzer, GPS, notification, and power defaults.",
     highlights: [
       "Sets device, display, power saving, bluetooth, position GPIOs, telemetry, and US region.",
-      "Imports the channel URL into channel drafts.",
+      "Preserves every channel setting.",
       "Builds owner long/short names from the connected node id.",
       "Queues canned messages and ringtone so Save pushes them with the rest of the preset.",
     ],
@@ -69,7 +69,7 @@ export const presetCatalog: readonly PresetDefinition[] = [
       "Loads your HP Paper baseline with simpler display defaults, power saving, canned messages, and Paper owner naming.",
     highlights: [
       "Sets bluetooth pairing mode, time zone, display formatting, power saving, and the preset region.",
-      "Imports the channel URL into channel drafts.",
+      "Preserves every channel setting.",
       "Builds owner long/short names from the connected node id using Paper / WP.",
       "Queues canned messages so Save pushes them with the rest of the preset.",
     ],
@@ -82,7 +82,7 @@ export const presetCatalog: readonly PresetDefinition[] = [
     highlights: [
       "Sets device time zone, display units/clock format, and bluetooth pairing mode.",
       "Disables the external notification nag timeout.",
-      "Imports the channel URL into channel drafts and sets LoRa region to unset.",
+      "Preserves every channel setting and the existing LoRa region.",
       "Builds owner long/short names from the connected node id using HP2.",
       "Queues canned messages and ringtone so Save pushes them with the rest of the preset.",
     ],
