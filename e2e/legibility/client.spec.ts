@@ -306,6 +306,6 @@ test("one-click presets set Long Turbo and can be checked on their normal tabs",
   await assertLegible(page, "saved preset");
 });
 
-// Wire enum 10 is not hard-coded into the test's expectation.
+// Use the generated modem enum rather than a hard-coded wire number.
 import { Config } from "../../packages/protobufs/packages/ts/mod.ts";
 const PRESET_LONG_TURBO = Config.Config_LoRaConfig_ModemPreset.LONG_TURBO;

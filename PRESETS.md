@@ -13,7 +13,7 @@ Fields absent from this inventory are preserved in the web client, including sec
 | Field | Preset value |
 | --- | --- |
 | `radio.lora.usePreset` | On |
-| `radio.lora.modemPreset` | LONG_TURBO (10) |
+| `radio.lora.modemPreset` | LONG_TURBO (9) |
 | `channels.0.moduleSettings.positionPrecision` | 19 (Within 150 feet / 50 meters) |
 | `radio.device.buzzerGpio` | 33 |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
@@ -53,7 +53,7 @@ Fields absent from this inventory are preserved in the web client, including sec
 | Field | Preset value |
 | --- | --- |
 | `radio.lora.usePreset` | On |
-| `radio.lora.modemPreset` | LONG_TURBO (10) |
+| `radio.lora.modemPreset` | LONG_TURBO (9) |
 | `channels.0.moduleSettings.positionPrecision` | 19 (Within 150 feet / 50 meters) |
 | `radio.device.buzzerGpio` | 6 |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
@@ -96,7 +96,7 @@ Fields absent from this inventory are preserved in the web client, including sec
 | Field | Preset value |
 | --- | --- |
 | `radio.lora.usePreset` | On |
-| `radio.lora.modemPreset` | LONG_TURBO (10) |
+| `radio.lora.modemPreset` | LONG_TURBO (9) |
 | `channels.0.moduleSettings.positionPrecision` | 19 (Within 150 feet / 50 meters) |
 | `radio.bluetooth.mode` | FIXED_PIN (1) |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
@@ -113,7 +113,7 @@ Fields absent from this inventory are preserved in the web client, including sec
 | Field | Preset value |
 | --- | --- |
 | `radio.lora.usePreset` | On |
-| `radio.lora.modemPreset` | LONG_TURBO (10) |
+| `radio.lora.modemPreset` | LONG_TURBO (9) |
 | `channels.0.moduleSettings.positionPrecision` | 19 (Within 150 feet / 50 meters) |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
 | `radio.display.units` | IMPERIAL (1) |
