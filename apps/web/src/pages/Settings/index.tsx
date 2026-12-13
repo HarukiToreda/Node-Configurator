@@ -1,7 +1,7 @@
 import { HaruTools } from "./HaruTools.tsx";
 import { SettingsPaneContext } from "./sectionProps.ts";
 import { useContext } from "react";
-import { Presets } from "./Presets.tsx";
+import { PresetDialog } from "./Presets.tsx";
 import { refreshAfterSave } from "@core/settings/saveRefresh.ts";
 import { useActiveClient } from "@core/kmp/hooks";
 import { Channels } from "@components/PageComponents/Channels/Channels.tsx";
@@ -142,7 +142,7 @@ const log = createLogger("settings");
 /** Sidebar icon and page body of each section. */
 const SECTION_VIEWS = {
   tools: { icon: LayersIcon, component: HaruTools },
-  presets: { icon: LayersIcon, component: Presets },
+  presets: { icon: LayersIcon, component: () => null },
   user: { icon: UserIcon, component: User },
   lora: { icon: RadioTowerIcon, component: LoRa },
   channels: { icon: ListIcon, component: Channels },
@@ -210,10 +210,31 @@ const SettingsScreen = () => {
   const unsubRef = useRef<(() => void) | null>(null);
 
   const routeSection = sectionFromPath(pathname);
+  const [presetOpen, setPresetOpen] = useState(routeSection === "presets");
+  useEffect(() => {
+    if (routeSection === "presets") setPresetOpen(true);
+  }, [routeSection]);
+  const closePreset = (open: boolean) => {
+    setPresetOpen(open);
+    if (!open && routeSection === "presets")
+      void navigate({ to: "/settings/user", replace: true });
+  };
+  const presetDialog = (
+    <SettingsReadOnlyContext.Provider
+      value={localDevice.config?.security?.isManaged === true || !!remote}
+    >
+      <PresetDialog open={presetOpen} onOpenChange={closePreset} />
+    </SettingsReadOnlyContext.Provider>
+  );
   // Desktop opens the first section for a bare /settings; mobile shows the list.
   const activeSection: SettingsSectionDef | undefined =
-    sections.find((section) => section.id === routeSection) ??
-    (isMobile ? undefined : sections[0]);
+    sections.find(
+      (section) =>
+        section.id === (routeSection === "presets" ? "user" : routeSection),
+    ) ??
+    (isMobile
+      ? undefined
+      : sections.find((section) => section.id !== "presets"));
   // A section the remote node doesn't offer opens its first one instead.
   const unsupported =
     routeSection !== undefined &&
@@ -475,7 +496,8 @@ const SettingsScreen = () => {
 
   const openSection = useCallback(
     (id: SettingsSectionId) => {
-      if (pane) pane.open(id);
+      if (id === "presets") setPresetOpen(true);
+      else if (pane) pane.open(id);
       else void navigate({ to: `/settings/${id}` });
     },
     [navigate, pane],
@@ -537,6 +559,7 @@ const SettingsScreen = () => {
   if (!activeSection) {
     return (
       <ShellPage label={t("page.title")} contentClassName="overflow-auto">
+        {presetDialog}
         <MobileSettingsList
           title={t("page.title")}
           header={
@@ -678,6 +701,7 @@ const SettingsScreen = () => {
       sidebarLabel={t("page.title")}
       noPadding
     >
+      {presetDialog}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* Outside the scroller, so it stays in view on long forms. */}
         {banner ? (

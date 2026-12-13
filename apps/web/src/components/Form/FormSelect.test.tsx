@@ -1,3 +1,4 @@
+import { formatEnumDisplay } from "./FormSelect.tsx";
 import { DynamicForm } from "@components/Form/DynamicForm.tsx";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -81,5 +82,16 @@ describe("SelectInput", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(saved(onSubmit)).not.toContain(1);
     expect(screen.getByRole("combobox")).toHaveTextContent("A");
+  });
+});
+
+describe("readable radio enum labels", () => {
+  it.each([
+    ["OLED_AUTO", "OLED Auto"],
+    ["FIXED_PIN", "Fixed PIN"],
+    ["LONG_TURBO", "Long Turbo"],
+    ["GPS_DISABLED", "GPS Disabled"],
+  ])("formats %s as %s", (value, expected) => {
+    expect(formatEnumDisplay(value)).toBe(expected);
   });
 });

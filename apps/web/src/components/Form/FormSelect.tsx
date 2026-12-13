@@ -30,12 +30,35 @@ export interface SelectFieldProps<T> extends BaseFormBuilderProps<T> {
   };
 }
 
-const formatEnumDisplay = (name: string): string => {
+export const formatEnumDisplay = (name: string): string => {
+  const acronyms = new Set([
+    "GPS",
+    "OLED",
+    "PIN",
+    "MQTT",
+    "USB",
+    "HTTP",
+    "TCP",
+    "UDP",
+    "I2C",
+    "I2S",
+    "US",
+    "EU",
+    "UK",
+    "TAK",
+    "DIY",
+    "LNA",
+    "FEM",
+  ]);
   return name
     .replace(/_/g, " ")
     .toLowerCase()
     .split(" ")
-    .map((s) => s.charAt(0).toUpperCase() + s.substring(1))
+    .map((s) =>
+      acronyms.has(s.toUpperCase()) || /\d/.test(s)
+        ? s.toUpperCase()
+        : s.charAt(0).toUpperCase() + s.substring(1),
+    )
     .join(" ");
 };
 
@@ -133,7 +156,11 @@ export function SelectInput<T extends FieldValues>({
       <SelectContent>
         {optionsEnumValues.map(([name, val]) => (
           <SelectItem key={name} value={val.toString()}>
-            {formatEnumName ? formatEnumDisplay(name) : name}
+            {formatEnumName ||
+            (formatEnumName !== false &&
+              /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(name))
+              ? formatEnumDisplay(name)
+              : name}
             {optionSuffixes?.[val] ? ` ${optionSuffixes[val]}` : null}
           </SelectItem>
         ))}

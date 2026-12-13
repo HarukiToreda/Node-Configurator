@@ -1,4 +1,4 @@
-import { clone, create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create, toBinary } from "@bufbuild/protobuf";
 import { Protobuf } from "@core/protobuf.ts";
 import type { ConfigEditor } from "@core/kmp/configEditor.ts";
 
@@ -25,25 +25,17 @@ export interface PresetContext {
 const NRF_TXT_CANNED_MESSAGES =
   "Test|\u{1F44D}|\u{1F44E}|\u{1F600}|Hello|Heard|Enabling GPS|share Location|Come to me|Going to you|Help|SOS";
 const NRF_TXT_RINGTONE = "Bubble:d=16,o=5,b=140:a6,b6,d7";
-const NRF_TXT_CHANNEL_URL =
-  "https://meshtastic.org/e/#CgcSAQE6AgggEhYIARj6ASALKAU4AUADSAFQG2gBwAYB";
 
 const HEL_TXT_CANNED_MESSAGES =
   "Test|Hello|Heard|Enabling GPS|share Location|Come to me|Going to you|Help|SOS";
 const HEL_TXT_RINGTONE = "Bubble:d=16,o=5,b=140:a6,b6,d7";
-const HEL_TXT_CHANNEL_URL =
-  "https://meshtastic.org/e/#CgcSAQE6AgggEhYIARj6ASALKAU4AUADSAFQG2gBwAYB";
 
 const HP_CANNED_MESSAGES =
   "Test|\u{1F44D}|\u{1F44E}|\u{1F600}|Hello|Heard|Enabling GPS|share Location|Come to me|Going to you|Help|SOS";
-const HP_CHANNEL_URL =
-  "https://meshtastic.org/e/#CgcSAQE6AgggEhYIARj6ASALKAU4AUADSAFQG2gBwAYB";
 
 const HP2_CANNED_MESSAGES =
   "Test|\u{1F44D}|\u{1F44E}|\u{1F600}|Hello|Heard|Enabling GPS|share Location|Come to me|Going to you|Help|SOS";
 const HP2_RINGTONE = "Bubble:d=16,o=5,b=140:a6,b6,d7";
-const HP2_CHANNEL_URL =
-  "https://meshtastic.org/e/#CgcSAQE6AgggEhYIARj6ASALKAU4AUADSAFQG2gBwAYB";
 
 export const presetCatalog: readonly PresetDefinition[] = [
   {
@@ -52,7 +44,7 @@ export const presetCatalog: readonly PresetDefinition[] = [
     description:
       "Loads your NRF-TXT baseline into the same editable draft system Haru Client uses.",
     highlights: [
-      "Sets device, display, bluetooth, position, external notification, telemetry, and LoRa defaults.",
+      "Sets device, display, bluetooth, position, external notification, telemetry, and US region.",
       "Imports the channel URL into channel drafts.",
       "Builds owner long/short names from the connected node id.",
       "Queues canned messages and ringtone so Save pushes them with the rest of the preset.",
@@ -64,7 +56,7 @@ export const presetCatalog: readonly PresetDefinition[] = [
     description:
       "Loads your Hel-TXT baseline with Heltec-friendly buzzer, GPS, notification, and power defaults.",
     highlights: [
-      "Sets device, display, power saving, bluetooth, position GPIOs, telemetry, and LoRa defaults.",
+      "Sets device, display, power saving, bluetooth, position GPIOs, telemetry, and US region.",
       "Imports the channel URL into channel drafts.",
       "Builds owner long/short names from the connected node id.",
       "Queues canned messages and ringtone so Save pushes them with the rest of the preset.",
@@ -76,7 +68,7 @@ export const presetCatalog: readonly PresetDefinition[] = [
     description:
       "Loads your HP Paper baseline with simpler display defaults, power saving, canned messages, and Paper owner naming.",
     highlights: [
-      "Sets bluetooth pairing mode, time zone, display formatting, power saving, and LoRa region defaults.",
+      "Sets bluetooth pairing mode, time zone, display formatting, power saving, and the preset region.",
       "Imports the channel URL into channel drafts.",
       "Builds owner long/short names from the connected node id using Paper / WP.",
       "Queues canned messages so Save pushes them with the rest of the preset.",
@@ -133,8 +125,6 @@ export function buildAndroidPresetDownload(
 }
 
 function buildNrfTxtAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
-  const importedLora = parseChannelUrl(NRF_TXT_CHANNEL_URL).loraConfig;
-
   return create(Protobuf.ClientOnly.DeviceProfileSchema, {
     longName: "NRF-TXT",
     shortName: "NRTX",
@@ -158,10 +148,6 @@ function buildNrfTxtAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
       position: create(Protobuf.Config.Config_PositionConfigSchema, {
         gpsMode: Protobuf.Config.Config_PositionConfig_GpsMode.DISABLED,
       }),
-      lora: withLoraRegion(
-        importedLora,
-        Protobuf.Config.Config_LoRaConfig_RegionCode.US,
-      ),
     }),
     moduleConfig: create(Protobuf.LocalOnly.LocalModuleConfigSchema, {
       externalNotification: create(
@@ -198,8 +184,6 @@ function buildNrfTxtAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
 }
 
 function buildHelTxtAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
-  const importedLora = parseChannelUrl(HEL_TXT_CHANNEL_URL).loraConfig;
-
   return create(Protobuf.ClientOnly.DeviceProfileSchema, {
     longName: "Hel-TXT",
     shortName: "HT",
@@ -213,6 +197,8 @@ function buildHelTxtAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
         headingBold: true,
         units: Protobuf.Config.Config_DisplayConfig_DisplayUnits.IMPERIAL,
         use12hClock: true,
+        useLongNodeName: true,
+        enableMessageBubbles: true,
       }),
       power: create(Protobuf.Config.Config_PowerConfigSchema, {
         isPowerSaving: true,
@@ -227,10 +213,6 @@ function buildHelTxtAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
         txGpio: 4,
         gpsEnGpio: 3,
       }),
-      lora: withLoraRegion(
-        importedLora,
-        Protobuf.Config.Config_LoRaConfig_RegionCode.US,
-      ),
     }),
     moduleConfig: create(Protobuf.LocalOnly.LocalModuleConfigSchema, {
       externalNotification: create(
@@ -266,8 +248,6 @@ function buildHelTxtAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
 }
 
 function buildHpAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
-  const importedLora = parseChannelUrl(HP_CHANNEL_URL).loraConfig;
-
   return create(Protobuf.ClientOnly.DeviceProfileSchema, {
     longName: "Paper",
     shortName: "WP",
@@ -276,7 +256,7 @@ function buildHpAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
         tzdef: "EST5EDT,M3.2.0,M11.1.0",
       }),
       display: create(Protobuf.Config.Config_DisplayConfigSchema, {
-        headingBold: true,
+        screenOnSecs: 60,
         units: Protobuf.Config.Config_DisplayConfig_DisplayUnits.IMPERIAL,
         use12hClock: true,
       }),
@@ -287,18 +267,12 @@ function buildHpAndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
         enabled: true,
         mode: Protobuf.Config.Config_BluetoothConfig_PairingMode.FIXED_PIN,
       }),
-      lora: withLoraRegion(
-        importedLora,
-        Protobuf.Config.Config_LoRaConfig_RegionCode.UNSET,
-      ),
     }),
     cannedMessages: HP_CANNED_MESSAGES,
   });
 }
 
 function buildHp2AndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
-  const importedLora = parseChannelUrl(HP2_CHANNEL_URL).loraConfig;
-
   return create(Protobuf.ClientOnly.DeviceProfileSchema, {
     longName: "HP2",
     shortName: "HP2",
@@ -314,10 +288,6 @@ function buildHp2AndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
         enabled: true,
         mode: Protobuf.Config.Config_BluetoothConfig_PairingMode.FIXED_PIN,
       }),
-      lora: withLoraRegion(
-        importedLora,
-        Protobuf.Config.Config_LoRaConfig_RegionCode.UNSET,
-      ),
     }),
     moduleConfig: create(Protobuf.LocalOnly.LocalModuleConfigSchema, {
       externalNotification: create(
@@ -330,43 +300,6 @@ function buildHp2AndroidProfile(): Protobuf.ClientOnly.DeviceProfile {
     ringtone: HP2_RINGTONE,
     cannedMessages: HP2_CANNED_MESSAGES,
   });
-}
-
-function withLoraRegion(
-  importedLora: Protobuf.Config.Config_LoRaConfig | undefined,
-  region: Protobuf.Config.Config_LoRaConfig_RegionCode,
-): Protobuf.Config.Config_LoRaConfig {
-  const lora = importedLora
-    ? clone(Protobuf.Config.Config_LoRaConfigSchema, importedLora)
-    : create(Protobuf.Config.Config_LoRaConfigSchema);
-  lora.region = region;
-  return lora;
-}
-
-function parseChannelUrl(channelUrl: string): Protobuf.AppOnly.ChannelSet {
-  const channelsUrl = new URL(channelUrl);
-  if (
-    channelsUrl.hostname !== "meshtastic.org" ||
-    channelsUrl.pathname !== "/e/"
-  ) {
-    throw new Error("Preset channel URL must point to meshtastic.org/e/.");
-  }
-  if (!channelsUrl.hash) {
-    throw new Error(
-      "Preset channel URL is missing its encoded channel payload.",
-    );
-  }
-
-  const encoded = channelsUrl.hash.substring(1);
-  const padded = encoded
-    .padEnd(encoded.length + ((4 - (encoded.length % 4)) % 4), "=")
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
-
-  return fromBinary(
-    Protobuf.AppOnly.ChannelSetSchema,
-    Uint8Array.from(atob(padded), (c) => c.charCodeAt(0)),
-  );
 }
 
 export {

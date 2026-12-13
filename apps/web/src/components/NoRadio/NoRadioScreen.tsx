@@ -1,3 +1,4 @@
+import { HaruMark } from "@components/UI/HaruMark.tsx";
 import { downloadAndroidPreset } from "@core/downloadPreset.ts";
 import { presetCatalog } from "@core/presets.ts";
 import { Button } from "@components/UI/Button.tsx";
@@ -17,23 +18,6 @@ import { useAppStore, useDeviceStore } from "@core/stores";
 import { useConnections } from "@app/pages/Connections/useConnections";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-
-/** The Meshtastic mark, as the welcome wizard draws it. */
-const MeshtasticMark = () => (
-  <svg
-    width="36"
-    height="36"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2.6}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="m3 18 6-10 4 7" />
-    <path d="m12 18 5-9 4 9" />
-  </svg>
-);
 
 export interface NoRadioEmptyStateProps {
   /** The saved radio to offer a one-click reconnect to, if any. */
@@ -61,7 +45,7 @@ export function NoRadioEmptyState({
   return (
     <main className="flex min-h-full flex-1 items-center justify-center bg-app px-4 py-10 text-primary">
       <EmptyState
-        icon={<MeshtasticMark />}
+        icon={<HaruMark />}
         title={t("noRadio.title")}
         description={t("noRadio.description")}
         headingLevel="h1"

@@ -149,7 +149,9 @@
       "add": "Add message",
       "remove": "Remove message",
       "rowLabel": "Row",
-      "placeholder": "Enter canned message"
+      "placeholder": "Enter canned message",
+      "loading": "Reading the messages from the device…",
+      "unavailable": "Couldn't read the messages from the device"
     }
   },
   "detectionSensor": {
@@ -279,7 +281,9 @@
       "stop": "Stop preview",
       "help": "Preview the RTTTL in your browser before sending it to the node.",
       "empty": "Enter an RTTTL ringtone before trying to preview it.",
-      "invalid": "This RTTTL ringtone could not be played."
+      "invalid": "This RTTTL ringtone could not be played.",
+      "loading": "Reading the ringtone from the device…",
+      "unavailable": "Couldn't read the ringtone from the device"
     }
   },
   "mqtt": {

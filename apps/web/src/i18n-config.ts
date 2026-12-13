@@ -2,6 +2,7 @@ import i18next from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import Backend from "i18next-http-backend";
 import { initReactI18next } from "react-i18next";
+import { englishResources, translationLoadPath } from "./i18n-resources.ts";
 
 export type Lang = {
   code: Intl.Locale["language"];
@@ -29,9 +30,15 @@ i18next
   .use(LanguageDetector)
   .init({
     backend: {
-      // With this setup, {{lng}} will correctly resolve to 'en-US', 'fi-FI', etc.
-      loadPath: `${import.meta.env.BASE_URL}i18n/locales/{{lng}}/{{ns}}.json`,
+      loadPath: translationLoadPath(
+        import.meta.env.BASE_URL,
+        import.meta.env.VITE_COMMIT_HASH ?? "dev",
+      ),
     },
+    resources: { en: englishResources },
+    partialBundledLanguages: true,
+    defaultNS: "common",
+    returnEmptyString: false,
     react: {
       useSuspense: true,
     },

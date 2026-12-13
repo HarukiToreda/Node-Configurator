@@ -1,11 +1,11 @@
 {
-  "name": "Meshtastic Web Client",
-  "short_name": "Web Client",
+  "name": "Haru Client",
+  "short_name": "Haru",
   "start_url": ".",
-  "description": "Meshtastic Web App",
+  "description": "Haru Client radio configurator",
   "icons": [
     {
-      "src": "/logo.svg",
+      "src": "haru-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }

@@ -1,16 +1,14 @@
 # Preset overwrite inventory
 
-Nothing is selected by default. Only checked fields are staged in the web client. Unchecked fields and earlier drafts are preserved. Save sends all pending drafts, including manual edits made before loading a preset.
+Open the Presets pop-up, choose a preset, and click **Apply preset** to stage every field listed for it, then review or edit on the normal settings tabs. Save sends all pending drafts to the node. There is no checkbox or confirmation step.
 
-This inventory is generated from the preset planner. It includes the zero, Off, empty-string and empty-list values that the old full LoRa/channel imports silently overwrote. Selecting those values explicitly resets that field.
+All presets preserve the modem preset (including Long Turbo), transmit settings, Ignore MQTT, and other LoRa tuning. HP and HP2 also preserve the region; NRF-TXT and Hel-TXT set US. HP preserves bold headings and sets a 60-second screen timeout.
 
-Owner names gain a suffix derived from the connected node ID. The values below show the prefix when no node is connected. Long names append the last four hexadecimal digits; short names append the last two, except HP2, which appends the last one.
+Owner names gain a suffix derived from the connected node ID: four hexadecimal digits for long names, two for short names (one for HP2). Values below show prefixes.
 
-Presets do not change device private/public/admin keys, Wi-Fi settings, node role, channels after slot 0, or any other field absent from this inventory. Channel encryption keys are shown in hex.
+Fields absent from this inventory are preserved in the web client, including security keys, Wi-Fi, role, and channels after slot 0. Channel keys are shown in hex. Android downloads import whole sections, may reset additional fields within them, and exclude LoRa entirely.
 
-Android .cfg downloads remain full DeviceProfiles. The web checkboxes do not control Android imports; Android chooses whole sections and can reset additional fields within those sections.
-
-## NRF-TXT (61 selectable fields)
+## NRF-TXT (42 fields)
 
 | Field | Preset value |
 | --- | --- |
@@ -41,26 +39,7 @@ Android .cfg downloads remain full DeviceProfiles. The web checkboxes do not con
 | `module.telemetry.airQualityEnabled` | On |
 | `module.telemetry.airQualityInterval` | 300 |
 | `module.telemetry.deviceTelemetryEnabled` | On |
-| `radio.lora.usePreset` | On |
-| `radio.lora.modemPreset` | LONG_FAST (0) |
-| `radio.lora.bandwidth` | 250 |
-| `radio.lora.spreadFactor` | 11 |
-| `radio.lora.codingRate` | 5 |
-| `radio.lora.frequencyOffset` | 0 |
-| `radio.lora.region` | UNSET (0) |
-| `radio.lora.hopLimit` | 3 |
-| `radio.lora.txEnabled` | On |
-| `radio.lora.txPower` | 27 |
-| `radio.lora.channelNum` | 0 |
-| `radio.lora.overrideDutyCycle` | Off |
-| `radio.lora.sx126xRxBoostedGain` | On |
-| `radio.lora.overrideFrequency` | 0 |
-| `radio.lora.paFanDisabled` | Off |
-| `radio.lora.ignoreIncoming` | [] |
-| `radio.lora.ignoreMqtt` | On |
-| `radio.lora.configOkToMqtt` | Off |
-| `radio.lora.femLnaMode` | DISABLED (0) |
-| `radio.lora.serialHalOnly` | Off |
+| `radio.lora.region` | US (1) |
 | `channels.0.role` | PRIMARY (1) |
 | `channels.0.channelNum` | 0 |
 | `channels.0.psk` | 01 |
@@ -76,7 +55,7 @@ Android .cfg downloads remain full DeviceProfiles. The web checkboxes do not con
 | `cannedMessages` | Test\|👍\|👎\|😀\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 | `ringtone` | Bubble:d=16,o=5,b=140:a6,b6,d7 |
 
-## Hel-TXT (62 selectable fields)
+## Hel-TXT (45 fields)
 
 | Field | Preset value |
 | --- | --- |
@@ -86,6 +65,8 @@ Android .cfg downloads remain full DeviceProfiles. The web checkboxes do not con
 | `radio.display.headingBold` | On |
 | `radio.display.units` | IMPERIAL (1) |
 | `radio.display.use12hClock` | On |
+| `radio.display.useLongNodeName` | On |
+| `radio.display.enableMessageBubbles` | On |
 | `radio.power.isPowerSaving` | On |
 | `radio.bluetooth.mode` | FIXED_PIN (1) |
 | `radio.position.gpsMode` | DISABLED (0) |
@@ -108,26 +89,7 @@ Android .cfg downloads remain full DeviceProfiles. The web checkboxes do not con
 | `module.telemetry.airQualityEnabled` | On |
 | `module.telemetry.airQualityInterval` | 300 |
 | `module.telemetry.deviceTelemetryEnabled` | On |
-| `radio.lora.usePreset` | On |
-| `radio.lora.modemPreset` | LONG_FAST (0) |
-| `radio.lora.bandwidth` | 250 |
-| `radio.lora.spreadFactor` | 11 |
-| `radio.lora.codingRate` | 5 |
-| `radio.lora.frequencyOffset` | 0 |
 | `radio.lora.region` | US (1) |
-| `radio.lora.hopLimit` | 3 |
-| `radio.lora.txEnabled` | On |
-| `radio.lora.txPower` | 27 |
-| `radio.lora.channelNum` | 0 |
-| `radio.lora.overrideDutyCycle` | Off |
-| `radio.lora.sx126xRxBoostedGain` | On |
-| `radio.lora.overrideFrequency` | 0 |
-| `radio.lora.paFanDisabled` | Off |
-| `radio.lora.ignoreIncoming` | [] |
-| `radio.lora.ignoreMqtt` | On |
-| `radio.lora.configOkToMqtt` | Off |
-| `radio.lora.femLnaMode` | DISABLED (0) |
-| `radio.lora.serialHalOnly` | Off |
 | `channels.0.role` | PRIMARY (1) |
 | `channels.0.channelNum` | 0 |
 | `channels.0.psk` | 01 |
@@ -143,36 +105,16 @@ Android .cfg downloads remain full DeviceProfiles. The web checkboxes do not con
 | `cannedMessages` | Test\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 | `ringtone` | Bubble:d=16,o=5,b=140:a6,b6,d7 |
 
-## HP (39 selectable fields)
+## HP (19 fields)
 
 | Field | Preset value |
 | --- | --- |
 | `radio.bluetooth.mode` | FIXED_PIN (1) |
 | `radio.device.tzdef` | EST5EDT,M3.2.0,M11.1.0 |
-| `radio.display.headingBold` | On |
+| `radio.display.screenOnSecs` | 60 |
 | `radio.display.units` | IMPERIAL (1) |
 | `radio.display.use12hClock` | On |
 | `radio.power.isPowerSaving` | On |
-| `radio.lora.usePreset` | On |
-| `radio.lora.modemPreset` | LONG_FAST (0) |
-| `radio.lora.bandwidth` | 250 |
-| `radio.lora.spreadFactor` | 11 |
-| `radio.lora.codingRate` | 5 |
-| `radio.lora.frequencyOffset` | 0 |
-| `radio.lora.region` | UNSET (0) |
-| `radio.lora.hopLimit` | 3 |
-| `radio.lora.txEnabled` | On |
-| `radio.lora.txPower` | 27 |
-| `radio.lora.channelNum` | 0 |
-| `radio.lora.overrideDutyCycle` | Off |
-| `radio.lora.sx126xRxBoostedGain` | On |
-| `radio.lora.overrideFrequency` | 0 |
-| `radio.lora.paFanDisabled` | Off |
-| `radio.lora.ignoreIncoming` | [] |
-| `radio.lora.ignoreMqtt` | On |
-| `radio.lora.configOkToMqtt` | Off |
-| `radio.lora.femLnaMode` | DISABLED (0) |
-| `radio.lora.serialHalOnly` | Off |
 | `channels.0.role` | PRIMARY (1) |
 | `channels.0.channelNum` | 0 |
 | `channels.0.psk` | 01 |
@@ -187,7 +129,7 @@ Android .cfg downloads remain full DeviceProfiles. The web checkboxes do not con
 | `owner.shortName` | WP |
 | `cannedMessages` | Test\|👍\|👎\|😀\|Hello\|Heard\|Enabling GPS\|share Location\|Come to me\|Going to you\|Help\|SOS |
 
-## HP2 (39 selectable fields)
+## HP2 (19 fields)
 
 | Field | Preset value |
 | --- | --- |
@@ -196,26 +138,6 @@ Android .cfg downloads remain full DeviceProfiles. The web checkboxes do not con
 | `radio.display.use12hClock` | On |
 | `radio.bluetooth.mode` | FIXED_PIN (1) |
 | `module.externalNotification.nagTimeout` | 0 |
-| `radio.lora.usePreset` | On |
-| `radio.lora.modemPreset` | LONG_FAST (0) |
-| `radio.lora.bandwidth` | 250 |
-| `radio.lora.spreadFactor` | 11 |
-| `radio.lora.codingRate` | 5 |
-| `radio.lora.frequencyOffset` | 0 |
-| `radio.lora.region` | UNSET (0) |
-| `radio.lora.hopLimit` | 3 |
-| `radio.lora.txEnabled` | On |
-| `radio.lora.txPower` | 27 |
-| `radio.lora.channelNum` | 0 |
-| `radio.lora.overrideDutyCycle` | Off |
-| `radio.lora.sx126xRxBoostedGain` | On |
-| `radio.lora.overrideFrequency` | 0 |
-| `radio.lora.paFanDisabled` | Off |
-| `radio.lora.ignoreIncoming` | [] |
-| `radio.lora.ignoreMqtt` | On |
-| `radio.lora.configOkToMqtt` | Off |
-| `radio.lora.femLnaMode` | DISABLED (0) |
-| `radio.lora.serialHalOnly` | Off |
 | `channels.0.role` | PRIMARY (1) |
 | `channels.0.channelNum` | 0 |
 | `channels.0.psk` | 01 |

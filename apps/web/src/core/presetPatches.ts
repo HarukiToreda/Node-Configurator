@@ -77,6 +77,8 @@ export const presetPatches = {
         headingBold: true,
         units: Protobuf.Config.Config_DisplayConfig_DisplayUnits.IMPERIAL,
         use12hClock: true,
+        useLongNodeName: true,
+        enableMessageBubbles: true,
       },
     },
     { kind: "radio", section: "power", values: { isPowerSaving: true } },
@@ -143,7 +145,7 @@ export const presetPatches = {
       kind: "radio",
       section: "display",
       values: {
-        headingBold: true,
+        screenOnSecs: 60,
         units: Protobuf.Config.Config_DisplayConfig_DisplayUnits.IMPERIAL,
         use12hClock: true,
       },

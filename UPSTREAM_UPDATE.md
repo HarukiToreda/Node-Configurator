@@ -6,21 +6,18 @@ Haru Client is based on Meshtastic web `f181d3ffb60f1119f9318f9421daa5af3d56aa68
 The original local checkout is preserved on `backup/pre-upstream-2026-12-13`.
 The update adopts upstream's Kotlin browser SDK, current protobufs, new shell,
 settings, messaging, connection recovery, and storage. Haru features are ported
-on top: four selective presets and Android downloads, raw ANSI serial logs,
+on top: four fixed presets and Android downloads, raw ANSI serial logs,
 waypoint editor/list and geofence overlays, split panes, time sync, timezone
 choices, display toggles, canned-message rows, ringtone preview, unrestricted
 ADC multiplier override, branding, and GitHub Pages subpath deployment.
 
 ## Preset safety
 
-See [PRESETS.md](PRESETS.md) for every selectable field. No field is checked by
-default. Selection is validated completely before staging. Only selected scalar
-fields are merged into the current editor records; unrelated settings and drafts
-are preserved. Channels other than the imported slot are retained. Unknown or
-unloaded fields fail without staging any selection. Save sends all pending drafts.
+See [PRESETS.md](PRESETS.md) for every field each preset changes. Apply stages the complete preset immediately and closes the pop-up, without a checklist or dedicated page. Fields merge into current records, preserving unrelated settings and drafts. HP preserves bold headings and sets a 60-second timeout; Hel-TXT enables long names and message bubbles; NRF-TXT uses US. Modem preset (including Long Turbo), transmit settings, Ignore MQTT, and other LoRa tuning are preserved. HP and HP2 preserve the existing region.
 
-The Android files remain full DeviceProfile exports, with Android's section-level
-import semantics. They do not support the web client's field selection.
+Android files use whole-section imports and exclude LoRa entirely to avoid resetting modem and transmit values. Use the web client for safe region changes.
+
+English translations ship with the app, and optional language downloads use a build-specific cache key. The audit checks literal translation references and rendered desktop/mobile pages, dropdowns, and stale translation responses. Haru uses an original H mark; Meshtastic logo assets have been removed while license notices remain.
 
 ## Save and reconnect
 

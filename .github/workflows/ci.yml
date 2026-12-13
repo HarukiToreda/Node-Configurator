@@ -45,4 +45,12 @@ jobs:
         run: pnpm run test
 
       - name: Build web app
+        env:
+          VITE_GITHUB_PAGES: "true"
         run: pnpm --filter "./apps/web" run build
+
+      - name: Install browser for UI audit
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Audit labels, layout, presets, and save readback
+        run: pnpm run test:legibility

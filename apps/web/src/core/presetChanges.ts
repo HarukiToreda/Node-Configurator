@@ -123,15 +123,13 @@ function planPreset(
   for (const patch of presetPatches[id])
     addSection(patch.kind, patch.section, patch.values);
 
-  // These were all overwritten by spreading the channel URL's full LoRa
-  // message. Keep them individually visible and selectable, including defaults.
-  addSection("radio", "lora", {
-    ...profile.config?.lora,
-    region:
-      id === "hel-txt"
-        ? Protobuf.Config.Config_LoRaConfig_RegionCode.US
-        : Protobuf.Config.Config_LoRaConfig_RegionCode.UNSET,
-  });
+  // A channel URL also carries LoRa defaults. Importing those would reset
+  // Long Turbo, transmission, MQTT, and unrelated tuning. Only region belongs
+  // to these presets; all other LoRa fields stay as read from the node.
+  if (id === "nrf-txt" || id === "hel-txt")
+    addSection("radio", "lora", {
+      region: Protobuf.Config.Config_LoRaConfig_RegionCode.US,
+    });
 
   for (const [index, imported] of (profile.channelUrl
     ? decodeChannels(profile.channelUrl)
@@ -282,14 +280,14 @@ export function getPresetChanges(
   );
 }
 
-/** No selection means no writes. Validate the entire selection before staging. */
+/** Apply the fixed preset by default; validate every write before staging. */
 export function applyPreset(
   presetId: string,
   context: PresetContext,
-  selectedIds: readonly string[] = [],
+  selectedIds?: readonly string[],
 ) {
   const changes = planPreset(presetId, context);
-  const selected = new Set(selectedIds);
+  const selected = new Set(selectedIds ?? changes.map((change) => change.id));
   const byId = new Map(changes.map((change) => [change.id, change]));
   for (const id of selected) {
     const change = byId.get(id);

@@ -19,9 +19,7 @@ describe("buildAndroidPresetDownload", () => {
     expect(profile.ringtone).toBe("Bubble:d=16,o=5,b=140:a6,b6,d7");
     expect(profile.cannedMessages).toContain("Hello");
     expect(profile.config?.device?.buzzerGpio).toBe(33);
-    expect(profile.config?.lora?.region).toBe(
-      Protobuf.Config.Config_LoRaConfig_RegionCode.US,
-    );
+    expect(profile.config?.lora).toBeUndefined();
     expect(profile.config?.bluetooth?.mode).toBe(
       Protobuf.Config.Config_BluetoothConfig_PairingMode.FIXED_PIN,
     );
@@ -87,9 +85,7 @@ describe("buildAndroidPresetDownload", () => {
     expect(profile.config?.bluetooth?.mode).toBe(
       Protobuf.Config.Config_BluetoothConfig_PairingMode.FIXED_PIN,
     );
-    expect(profile.config?.lora?.region).toBe(
-      Protobuf.Config.Config_LoRaConfig_RegionCode.UNSET,
-    );
+    expect(profile.config?.lora).toBeUndefined();
     expect(profile.moduleConfig?.externalNotification?.nagTimeout).toBe(0);
     expect(profile.ringtone).toBe("Bubble:d=16,o=5,b=140:a6,b6,d7");
     expect(profile.cannedMessages).toContain("Hello");

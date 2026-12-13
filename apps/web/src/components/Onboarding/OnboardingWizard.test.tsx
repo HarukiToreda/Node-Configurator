@@ -87,7 +87,7 @@ describe("OnboardingWizard", () => {
   it("opens on the welcome step with its heading focused", () => {
     renderWizard();
     const heading = screen.getByRole("heading", {
-      name: "Welcome to Meshtastic",
+      name: "Welcome to Haru Client",
     });
     expect(heading).toHaveFocus();
     expect(heading).toHaveAccessibleDescription("Step 1 of 6 · Welcome");
@@ -228,7 +228,7 @@ describe("OnboardingWizard", () => {
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(
-      screen.getByRole("heading", { name: "Welcome to Meshtastic" }),
+      screen.getByRole("heading", { name: "Welcome to Haru Client" }),
     ).toBeVisible();
   });
 

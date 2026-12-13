@@ -1,6 +1,6 @@
 {
   "frame": {
-    "brand": "Meshtastic",
+    "brand": "Haru Client",
     "docs": "Docs",
     "skip": "Skip setup"
   },
@@ -31,7 +31,7 @@
     "restoreAndContinue": "Restore and continue"
   },
   "welcome": {
-    "title": "Welcome to Meshtastic",
+    "title": "Welcome to Haru Client",
     "body": "Send text messages over long-range LoRa radios, with no cell service or internet. This web client connects to your radio straight from the browser.",
     "connectedTitle": "Stay connected anywhere.",
     "connectedBody": "Communicate off-the-grid with your friends and community without cell service.",

@@ -215,7 +215,7 @@ const WaypointsPageContent = ({
           <Table headings={headings} rows={rows} />
         ) : (
           <div className="rounded-lg border border-slate-700 bg-slate-900/30 px-4 py-6 text-sm text-slate-400">
-            {t("layerTool.waypoints", { ns: "map" })}: 0
+            {t("layers.waypoints", { ns: "map" })}: 0
           </div>
         )}
       </div>

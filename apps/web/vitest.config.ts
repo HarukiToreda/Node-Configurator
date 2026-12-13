@@ -30,7 +30,7 @@ export default defineProject({
     mockReset: true,
     clearMocks: true,
     restoreMocks: true,
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    include: ["src/**/*.{test,spec}.{ts,tsx,js}"],
     setupFiles: [path.resolve(srcDir, "tests/setup.ts")],
   },
 });

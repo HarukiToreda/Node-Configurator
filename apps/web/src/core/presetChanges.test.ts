@@ -145,6 +145,62 @@ function setPath(object: object, path: string[], value: unknown) {
 }
 
 describe("selective presets", () => {
+  it("applies the whole fixed preset without a field-selection step", () => {
+    const { editor, commit } = fixture();
+    editor.setRadioSection("display", { headingBold: true });
+    editor.setRadioSection("lora", {
+      modemPreset: Protobuf.Config.Config_LoRaConfig_ModemPreset.LONG_TURBO,
+      usePreset: true,
+      bandwidth: 125,
+      spreadFactor: 8,
+      codingRate: 7,
+      txEnabled: false,
+      txPower: 12,
+      ignoreMqtt: false,
+    });
+    const before = structuredClone(editor.radio.peek().lora!);
+    applyPreset("hp", { editor });
+    expect(editor.radio.peek().display?.screenOnSecs).toBe(60);
+    expect(editor.radio.peek().display?.headingBold).toBe(true);
+    expect(editor.radio.peek().power?.isPowerSaving).toBe(true);
+    expect(editor.radio.peek().lora).toEqual(before);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("sets NRF-TXT to US without changing any modem, transmit, or MQTT fields", () => {
+    const { editor } = fixture();
+    editor.setRadioSection("lora", {
+      modemPreset: Protobuf.Config.Config_LoRaConfig_ModemPreset.LONG_TURBO,
+      txEnabled: false,
+      txPower: 12,
+      ignoreMqtt: false,
+    });
+    const before = structuredClone(editor.radio.peek().lora!);
+    applyPreset("nrf-txt", { editor });
+    expect(editor.radio.peek().lora).toEqual({
+      ...before,
+      region: Protobuf.Config.Config_LoRaConfig_RegionCode.US,
+    });
+  });
+
+  it("enables Hel-TXT long names and message bubbles", () => {
+    const { editor } = fixture();
+    applyPreset("hel-txt", { editor });
+    expect(editor.radio.peek().display?.useLongNodeName).toBe(true);
+    expect(editor.radio.peek().display?.enableMessageBubbles).toBe(true);
+  });
+
+  it("contains no imported LoRa default overrides in any preset", () => {
+    for (const preset of presetCatalog) {
+      expect(
+        getPresetChanges(preset.id)
+          .filter((change) => change.id.startsWith("radio.lora."))
+          .map((change) => change.id),
+      ).toEqual(
+        ["nrf-txt", "hel-txt"].includes(preset.id) ? ["radio.lora.region"] : [],
+      );
+    }
+  });
   for (const preset of presetCatalog) {
     describe(preset.name, () => {
       for (const change of getPresetChanges(preset.id)) {
@@ -179,10 +235,9 @@ describe("selective presets", () => {
     });
   }
 
-  it("does nothing for an empty or omitted selection", () => {
+  it("does nothing for an explicitly empty internal selection", () => {
     const { editor } = fixture();
     const before = snapshot(editor);
-    applyPreset("nrf-txt", { editor });
     applyPreset("hp2", { editor }, []);
     expect(snapshot(editor)).toEqual(before);
   });

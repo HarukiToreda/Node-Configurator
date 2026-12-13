@@ -680,7 +680,7 @@
     "displayDescription": "Screen timeout, units and layout.",
     "bluetoothDescription": "Pairing mode and PIN.",
     "deviceRoleDescription": "Role, rebroadcasting and other device behaviour.",
-    "presetsDescription": "Choose exactly which preset settings to overwrite. Unchecked settings are preserved.",
+    "presetsDescription": "Apply your device preset, then review its settings on the normal tabs.",
     "haruToolsDescription": "Serial logs, waypoints, and side-by-side views."
   },
   "settingsLayout": {

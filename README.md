@@ -61,8 +61,8 @@ shared directly.
 
 1. Connect to the node with Web Serial.
 2. Open `Settings` → `Presets`.
-3. Choose a preset and check only the individual fields you want to overwrite. Nothing is selected by default.
-4. Review or adjust anything else manually.
+3. Open the Presets pop-up, choose a preset, and click **Apply preset**. All fields belonging to that preset are staged immediately; there is no selection or confirmation page.
+4. Review or adjust the values on the normal settings tabs.
 5. Click `Save` to push all pending drafts to the node. The client reconnects and reloads the node after saving.
 
 See [PRESETS.md](PRESETS.md) for the complete overwrite inventory and [UPSTREAM_UPDATE.md](UPSTREAM_UPDATE.md) for the current upstream revision and build requirements.
