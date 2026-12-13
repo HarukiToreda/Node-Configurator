@@ -117,6 +117,10 @@ describe("AppShell", () => {
     expect(screen.getByRole("contentinfo")).toHaveTextContent(
       "Meshtastic® is a registered trademark of Meshtastic LLC.",
     );
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("Haru Client");
+    expect(
+      screen.queryByRole("link", { name: /Vercel/ }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Legal Information" }),
     ).toHaveAttribute("href", "https://meshtastic.org/docs/legal");

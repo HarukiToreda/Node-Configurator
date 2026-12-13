@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 
-const VERCEL_URL = "https://vercel.com/?utm_source=meshtastic&utm_campaign=oss";
 const LEGAL_URL = "https://meshtastic.org/docs/legal";
 
 const FooterLink = ({
@@ -32,13 +31,7 @@ export const ShellFooter = () => {
   const { t } = useTranslation("ui");
   return (
     <footer className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 text-help text-muted">
-      <span>
-        <Trans
-          t={t}
-          i18nKey="shell.footer.poweredBy"
-          components={[<FooterLink key="vercel" href={VERCEL_URL} />]}
-        />
-      </span>
+      <span>Haru Client</span>
       <Separator />
       <span>{t("shell.footer.trademark")}</span>
       <Separator />
