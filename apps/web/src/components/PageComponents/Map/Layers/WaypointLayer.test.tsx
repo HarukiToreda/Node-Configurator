@@ -9,8 +9,8 @@ vi.mock("@core/hooks/useMapFitting", () => ({
   }),
 }));
 
-vi.mock("@components/PageComponents/Map/Markers/NodeMarker.tsx", () => ({
-  NodeMarker: ({ label }: { label: string }) => <div>{label}</div>,
+vi.mock("@components/PageComponents/Map/Markers/WaypointMarker.tsx", () => ({
+  WaypointMarker: ({ icon }: { icon: string }) => <div>{icon}</div>,
 }));
 
 vi.mock("@components/PageComponents/Map/Popups/PopupWrapper.tsx", () => ({

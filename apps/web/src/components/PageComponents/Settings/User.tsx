@@ -1,4 +1,7 @@
 import {
+  LONG_NAME_MAX_BYTES,
+  NODE_STATUS_MAX_BYTES,
+  SHORT_NAME_MAX_BYTES,
   type UserValidation,
   UserValidationSchema,
 } from "@app/validation/config/user.ts";
@@ -7,39 +10,88 @@ import {
   DynamicForm,
   type DynamicFormFormInit,
 } from "@components/Form/DynamicForm.tsx";
+import { useDeviceCapabilities } from "@core/hooks/useDeviceCapabilities.ts";
 import { useMyNodeAsProto } from "@core/hooks/useNodesAsProto.ts";
-import { Protobuf } from "@meshtastic/sdk";
-import { useConfigEditor, useSignal } from "@meshtastic/sdk-react";
+import { useWaitForConfig } from "@core/hooks/useWaitForConfig.ts";
+import { useRemoteSettings } from "@core/settings/remoteContext.ts";
+import { useDevice } from "@core/stores";
+import { isModuleExcluded } from "@core/utils/excludedModules.ts";
+import { firmwareAtLeast } from "@core/utils/firmware.ts";
+import type { TextLimitSpec } from "@core/utils/textLimit.ts";
+import { Protobuf } from "@core/protobuf.ts";
+import { useConfigEditor, useSignal } from "@core/kmp/hooks";
+import { constantSignal } from "@core/kmp/signals.ts";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+
+// Radio strings are fixed-size protobuf fields, so they count UTF-8 bytes.
+const LONG_NAME_LIMIT: TextLimitSpec = {
+  max: LONG_NAME_MAX_BYTES,
+  mode: "bytes",
+};
+const SHORT_NAME_LIMIT: TextLimitSpec = {
+  max: SHORT_NAME_MAX_BYTES,
+  mode: "bytes",
+};
+const NODE_STATUS_LIMIT: TextLimitSpec = {
+  max: NODE_STATUS_MAX_BYTES,
+  mode: "bytes",
+};
 
 interface UserConfigProps {
   onFormInit: DynamicFormFormInit<UserValidation>;
 }
 
-const EMPTY_OWNER_SIGNAL = {
-  value: undefined as Protobuf.Mesh.User | undefined,
-  peek: () => undefined as Protobuf.Mesh.User | undefined,
-  subscribe: () => () => {},
-} as const;
+const EMPTY_OWNER_SIGNAL = constantSignal<Protobuf.Mesh.User | undefined>(
+  undefined,
+);
+const EMPTY_MODULES_SIGNAL = constantSignal<{
+  statusmessage?: Protobuf.ModuleConfig.ModuleConfig_StatusMessageConfig;
+}>({});
 
 export const User = ({ onFormInit }: UserConfigProps) => {
+  // A remote node's owner is read from the node itself.
+  useWaitForConfig({ owner: true });
   const { t } = useTranslation("config");
+  const remote = useRemoteSettings();
   const editor = useConfigEditor();
   const myNode = useMyNodeAsProto();
   const owner = useSignal(editor?.owner ?? EMPTY_OWNER_SIGNAL);
+  const remoteOwner = useSignal(
+    remote ? remote.remote.editor.deviceOwner : EMPTY_OWNER_SIGNAL,
+  );
+  const modules = useSignal(editor?.modules ?? EMPTY_MODULES_SIGNAL);
+  const { moduleConfig, getEffectiveModuleConfig } = useDevice();
+  const { metadata, supportsFirmware28, excludedModules } =
+    useDeviceCapabilities();
+
+  // The Status Message module's one field lives here, as on Android: from
+  // firmware 2.7.20, unless the build leaves the module out. It also waits
+  // for the module's config, so an edit is never shown but not staged.
+  const supportsStatusMessage =
+    (supportsFirmware28 ||
+      firmwareAtLeast(metadata?.firmwareVersion ?? "", "2.7.20")) &&
+    !isModuleExcluded(excludedModules, "statusmessage");
+  const showStatusMessage =
+    supportsStatusMessage && moduleConfig.statusmessage !== undefined;
+  const baselineStatus = moduleConfig.statusmessage?.nodeStatus ?? "";
+  const effectiveStatus =
+    modules.statusmessage?.nodeStatus ??
+    getEffectiveModuleConfig("statusmessage")?.nodeStatus ??
+    baselineStatus;
 
   // Seed the editor's baseline when the device's user info first arrives.
   // setBaselineOwner is a no-op when the working copy is dirty, so user
-  // edits in flight are preserved across re-renders.
+  // edits in flight are preserved across re-renders. A remote node's
+  // baseline is its get_owner answer, never the node list's copy.
   useEffect(() => {
-    if (editor && myNode?.user) {
+    if (editor && !remote && myNode?.user) {
       editor.setBaselineOwner(myNode.user);
     }
-  }, [editor, myNode?.user]);
+  }, [editor, remote, myNode?.user]);
 
   const baselineUser =
-    myNode?.user ??
+    (remote ? remoteOwner : myNode?.user) ??
     create(Protobuf.Mesh.UserSchema, {
       id: "",
       longName: "",
@@ -59,6 +111,16 @@ export const User = ({ onFormInit }: UserConfigProps) => {
       isLicensed: data.isLicensed,
     });
     editor.setOwner(merged);
+    // Only stage the status once the device has sent the module's config,
+    // so a node without it never gets a new, dirty section.
+    if (showStatusMessage) {
+      editor.setModuleSection(
+        "statusmessage",
+        create(Protobuf.ModuleConfig.ModuleConfig_StatusMessageConfigSchema, {
+          nodeStatus: data.nodeStatus,
+        }),
+      );
+    }
   };
 
   const hwName =
@@ -77,6 +139,7 @@ export const User = ({ onFormInit }: UserConfigProps) => {
         shortName: baselineUser.shortName,
         isLicensed: baselineUser.isLicensed,
         isUnmessageable: baselineUser.isUnmessagable ?? false,
+        nodeStatus: baselineStatus,
       }}
       values={{
         nodeId: effectiveUser.id,
@@ -85,6 +148,7 @@ export const User = ({ onFormInit }: UserConfigProps) => {
         shortName: effectiveUser.shortName,
         isLicensed: effectiveUser.isLicensed,
         isUnmessageable: effectiveUser.isUnmessagable ?? false,
+        nodeStatus: effectiveStatus,
       }}
       fieldGroups={[
         {
@@ -107,7 +171,7 @@ export const User = ({ onFormInit }: UserConfigProps) => {
               label: t("user.longName.label"),
               description: t("user.longName.description"),
               properties: {
-                fieldLength: { min: 1, max: 39, showCharacterCount: true },
+                limit: LONG_NAME_LIMIT,
               },
             },
             {
@@ -116,9 +180,22 @@ export const User = ({ onFormInit }: UserConfigProps) => {
               label: t("user.shortName.label"),
               description: t("user.shortName.description"),
               properties: {
-                fieldLength: { min: 1, max: 4, showCharacterCount: true },
+                limit: SHORT_NAME_LIMIT,
               },
             },
+            ...(showStatusMessage
+              ? [
+                  {
+                    type: "text" as const,
+                    name: "nodeStatus" as const,
+                    label: t("user.statusMessage.label"),
+                    description: t("user.statusMessage.description"),
+                    properties: {
+                      limit: NODE_STATUS_LIMIT,
+                    },
+                  },
+                ]
+              : []),
             {
               type: "text",
               name: "hardwareModel",
@@ -132,12 +209,18 @@ export const User = ({ onFormInit }: UserConfigProps) => {
               label: t("user.isUnmessageable.label"),
               description: t("user.isUnmessageable.description"),
             },
-            {
-              type: "toggle",
-              name: "isLicensed",
-              label: t("user.isLicensed.label"),
-              description: t("user.isLicensed.description"),
-            },
+            // Licensed (ham) mode changes how the node transmits, so it
+            // isn't offered remotely.
+            ...(remote
+              ? []
+              : [
+                  {
+                    type: "toggle" as const,
+                    name: "isLicensed" as const,
+                    label: t("user.isLicensed.label"),
+                    description: t("user.isLicensed.description"),
+                  },
+                ]),
           ],
         },
       ]}

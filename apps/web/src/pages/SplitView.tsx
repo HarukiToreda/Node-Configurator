@@ -1,3 +1,4 @@
+import { MapProvider } from "react-map-gl/maplibre";
 import { PageLayout } from "@components/PageLayout.tsx";
 import { Sidebar } from "@components/Sidebar.tsx";
 import { SplitMapPage } from "@pages/Map/index.tsx";
@@ -56,11 +57,11 @@ const renderPane = (href: SplitViewHref): ReactNode => {
     case "/waypoints":
       return <SplitWaypointsPage />;
     case "/settings/radio":
-      return <SplitConfigPage section="radio" />;
+      return <SplitConfigPage key={href} section="radio" />;
     case "/settings/device":
-      return <SplitConfigPage section="device" />;
+      return <SplitConfigPage key={href} section="device" />;
     case "/settings/module":
-      return <SplitConfigPage section="module" />;
+      return <SplitConfigPage key={href} section="module" />;
     case "/logs":
       return <SplitSerialLogsPage />;
     default:
@@ -93,12 +94,14 @@ const SplitPaneFrame = ({
   closeLabel,
   onSelect,
   onClose,
+  onNavigate,
   children,
 }: {
   active: boolean;
   closeLabel: string;
   onSelect: () => void;
   onClose?: () => void;
+  onNavigate: (href: SplitViewHref) => void;
   children: ReactNode;
 }) => (
   <section className="min-w-0 flex-1 p-2">
@@ -111,6 +114,28 @@ const SplitPaneFrame = ({
       )}
       onMouseDown={onSelect}
       onFocus={onSelect}
+      onClickCapture={(event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+          return;
+        const anchor = (event.target as HTMLElement).closest("a");
+        if (!anchor) return;
+        const url = new URL(anchor.href);
+        if (url.origin !== location.origin) return;
+        const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+        const path =
+          base && url.pathname.startsWith(`${base}/`)
+            ? url.pathname.slice(base.length)
+            : url.pathname;
+        const href = path === "/messages" ? "/messages/direct/0" : path;
+        if (
+          !splitPaneDefinitions.some((pane) => pane.href === href) &&
+          !isMessagePaneHref(href)
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        onNavigate(href as SplitViewHref);
+      }}
     >
       {onClose && (
         <button
@@ -126,7 +151,9 @@ const SplitPaneFrame = ({
         </button>
       )}
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">{children}</div>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <MapProvider>{children}</MapProvider>
+      </div>
     </div>
   </section>
 );
@@ -220,6 +247,7 @@ const SplitViewPage = () => {
           <SplitPaneFrame
             active={activePane === "left"}
             closeLabel="Close left pane"
+            onNavigate={setLeftPaneHref}
             onSelect={() => setActivePane("left")}
             onClose={leftPaneHref ? () => closePane("left") : undefined}
           >
@@ -233,6 +261,7 @@ const SplitViewPage = () => {
           <SplitPaneFrame
             active={activePane === "right"}
             closeLabel="Close right pane"
+            onNavigate={setRightPaneHref}
             onSelect={() => setActivePane("right")}
             onClose={rightPaneHref ? () => closePane("right") : undefined}
           >

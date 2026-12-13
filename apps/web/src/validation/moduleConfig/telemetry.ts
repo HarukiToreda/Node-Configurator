@@ -12,9 +12,6 @@ export const TelemetryValidationSchema = z.object({
   powerMeasurementEnabled: z.boolean(),
   powerUpdateInterval: z.coerce.number().int().min(0),
   powerScreenEnabled: z.boolean(),
-  healthMeasurementEnabled: z.boolean(),
-  healthUpdateInterval: z.coerce.number().int().min(0),
-  healthScreenEnabled: z.boolean(),
   airQualityScreenEnabled: z.boolean(),
 });
 

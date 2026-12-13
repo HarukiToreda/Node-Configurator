@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Protobuf } from "@meshtastic/sdk";
+import { Protobuf } from "@core/protobuf.ts";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { WaypointDialog } from "./WaypointDialog.tsx";

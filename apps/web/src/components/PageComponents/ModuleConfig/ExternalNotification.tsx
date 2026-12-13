@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { RingtonePreview } from "./RingtonePreview.tsx";
 import { useWaitForConfig } from "@app/core/hooks/useWaitForConfig";
 import {
   type ExternalNotificationValidation,
@@ -8,15 +8,12 @@ import {
   DynamicForm,
   type DynamicFormFormInit,
 } from "@components/Form/DynamicForm.tsx";
-import { Button } from "@components/UI/Button.tsx";
-import { Input } from "@components/UI/Input.tsx";
 import { useDevice } from "@core/stores";
-import { playRtttl, type RtttlPlaybackController } from "@core/utils/rtttl.ts";
-import { Protobuf } from "@meshtastic/sdk";
-import { useConfigEditor, useSignal } from "@meshtastic/sdk-react";
-import { PauseIcon, PlayIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Protobuf } from "@core/protobuf.ts";
+import { useConfigEditor, useRingtone, useSignal } from "@core/kmp/hooks";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useStagedAdminString } from "./useStagedAdminString.ts";
 
 interface ExternalNotificationModuleConfigProps {
   onFormInit: DynamicFormFormInit<ExternalNotificationValidation>;
@@ -33,151 +30,76 @@ const EMPTY_MODULES_SIGNAL = {
   subscribe: () => () => {},
 } as const;
 
-const EMPTY_RINGTONE_SIGNAL = {
-  value: "",
-  peek: () => "",
-  subscribe: () => () => {},
-} as const;
-
 export const ExternalNotification = ({
   onFormInit,
 }: ExternalNotificationModuleConfigProps) => {
   useWaitForConfig({ moduleConfigCase: "externalNotification" });
 
-  const { moduleConfig, getEffectiveModuleConfig, sendAdminMessage } =
-    useDevice();
+  const { moduleConfig, getEffectiveModuleConfig } = useDevice();
   const editor = useConfigEditor();
   const modules = useSignal(editor?.modules ?? EMPTY_MODULES_SIGNAL);
-  const ringtone = useSignal(editor?.ringtoneMessage ?? EMPTY_RINGTONE_SIGNAL);
   const effective =
     modules.externalNotification ??
     (getEffectiveModuleConfig("externalNotification") as
       | Protobuf.ModuleConfig.ModuleConfig_ExternalNotificationConfig
       | undefined);
-  const hasRequestedRingtone = useRef(false);
-  const playbackRef = useRef<RtttlPlaybackController | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
 
   const { t } = useTranslation("moduleConfig");
 
-  useEffect(() => {
-    if (hasRequestedRingtone.current) {
-      return;
-    }
+  // The ringtone isn't module config; it has its own admin get/set.
+  const device = useRingtone();
+  const ringtone = useStagedAdminString("ringtone", device.value);
 
-    hasRequestedRingtone.current = true;
-    sendAdminMessage(
-      create(Protobuf.Admin.AdminMessageSchema, {
-        payloadVariant: {
-          case: "getRingtoneRequest",
-          value: true,
-        },
-      }),
-    );
-  }, [sendAdminMessage]);
-
-  useEffect(() => {
-    return () => {
-      playbackRef.current?.stop();
-      playbackRef.current = null;
-    };
-  }, []);
+  const defaultValues = useMemo(
+    () =>
+      ({
+        ...moduleConfig.externalNotification,
+        ringtone: device.value ?? "",
+      }) as ExternalNotificationValidation,
+    [moduleConfig.externalNotification, device.value],
+  );
+  const values = useMemo(
+    () =>
+      ({
+        ...effective,
+        ringtone: ringtone.value ?? "",
+      }) as ExternalNotificationValidation,
+    [effective, ringtone.value],
+  );
 
   const onSubmit = (data: ExternalNotificationValidation) => {
     if (!editor) return;
+    const { ringtone: rtttl, ...config } = data;
     editor.setModuleSection(
       "externalNotification",
-      data as unknown as Protobuf.ModuleConfig.ModuleConfig_ExternalNotificationConfig,
+      config as unknown as Protobuf.ModuleConfig.ModuleConfig_ExternalNotificationConfig,
     );
+    ringtone.stage(rtttl);
   };
 
-  const stopPreview = () => {
-    playbackRef.current?.stop();
-    playbackRef.current = null;
-    setIsPlaying(false);
-  };
+  const ringtoneDescription =
+    device.value !== undefined
+      ? t("externalNotification.ringtone.description")
+      : device.isLoading
+        ? t("externalNotification.ringtone.loading")
+        : t("externalNotification.ringtone.unavailable");
 
-  const handlePreview = async () => {
-    if (!ringtone.trim()) {
-      setPreviewError(t("externalNotification.ringtone.empty"));
-      return;
-    }
-
-    if (isPlaying) {
-      stopPreview();
-      return;
-    }
-
-    setPreviewError(null);
-    playbackRef.current?.stop();
-
-    try {
-      const playback = await playRtttl(ringtone);
-      playbackRef.current = playback;
-      setIsPlaying(true);
-      void playback.done.finally(() => {
-        if (playbackRef.current === playback) {
-          playbackRef.current = null;
-          setIsPlaying(false);
-        }
-      });
-    } catch (error) {
-      setIsPlaying(false);
-      setPreviewError(
-        error instanceof Error
-          ? error.message
-          : t("externalNotification.ringtone.invalid"),
-      );
-    }
-  };
+  // Like Android, the active-high and PWM options only apply once their
+  // pin is set.
+  const hasOutput = (effective?.output ?? 0) !== 0;
+  const hasBuzzer = (effective?.outputBuzzer ?? 0) !== 0;
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-lg border border-slate-300 bg-slate-50/30 p-4 dark:border-slate-700 dark:bg-slate-900/30">
-        <div className="mb-2">
-          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            {t("externalNotification.ringtone.label")}
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t("externalNotification.ringtone.description")}
-          </p>
-        </div>
-        <Input
-          value={ringtone}
-          placeholder={t("externalNotification.ringtone.placeholder")}
-          onChange={(event) => {
-            setPreviewError(null);
-            editor?.setRingtoneMessage(event.target.value);
-          }}
-          showClearButton
-        />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button
-            variant={isPlaying ? "outline" : "subtle"}
-            size="sm"
-            onClick={() => void handlePreview()}
-            icon={isPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
-          >
-            {isPlaying
-              ? t("externalNotification.ringtone.stop")
-              : t("externalNotification.ringtone.play")}
-          </Button>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t("externalNotification.ringtone.help")}
-          </p>
-        </div>
-        {previewError && (
-          <p className="mt-2 text-xs text-red-500">{previewError}</p>
-        )}
-      </section>
-
+    <>
       <DynamicForm<ExternalNotificationValidation>
+        // Remount once the ringtone arrives so it becomes the form's default
+        // value instead of showing up as an unsaved edit.
+        key={device.value === undefined ? "loading" : "loaded"}
         onSubmit={onSubmit}
         onFormInit={onFormInit}
         validationSchema={ExternalNotificationValidationSchema}
-        defaultValues={moduleConfig.externalNotification}
-        values={effective}
+        defaultValues={defaultValues}
+        values={values}
         fieldGroups={[
           {
             label: t("externalNotification.externalNotificationConfig.label"),
@@ -263,24 +185,32 @@ export const ExternalNotification = ({
                 label: t("externalNotification.output.label"),
                 description: t("externalNotification.output.description"),
               },
-              {
-                type: "toggle",
-                name: "active",
-                label: t("externalNotification.active.label"),
-                description: t("externalNotification.active.description"),
-              },
+              ...(hasOutput
+                ? [
+                    {
+                      type: "toggle" as const,
+                      name: "active" as const,
+                      label: t("externalNotification.active.label"),
+                      description: t("externalNotification.active.description"),
+                    },
+                  ]
+                : []),
               {
                 type: "number",
                 name: "outputBuzzer",
                 label: t("externalNotification.outputBuzzer.label"),
                 description: t("externalNotification.outputBuzzer.description"),
               },
-              {
-                type: "toggle",
-                name: "usePwm",
-                label: t("externalNotification.usePwm.label"),
-                description: t("externalNotification.usePwm.description"),
-              },
+              ...(hasBuzzer
+                ? [
+                    {
+                      type: "toggle" as const,
+                      name: "usePwm" as const,
+                      label: t("externalNotification.usePwm.label"),
+                      description: t("externalNotification.usePwm.description"),
+                    },
+                  ]
+                : []),
               {
                 type: "number",
                 name: "outputVibra",
@@ -302,6 +232,13 @@ export const ExternalNotification = ({
                 properties: { suffix: t("unit.second.plural") },
               },
               {
+                type: "text",
+                name: "ringtone",
+                label: t("externalNotification.ringtone.label"),
+                description: ringtoneDescription,
+                disabled: device.value === undefined,
+              },
+              {
                 type: "toggle",
                 name: "useI2sAsBuzzer",
                 label: t("externalNotification.useI2sAsBuzzer.label"),
@@ -313,6 +250,7 @@ export const ExternalNotification = ({
           },
         ]}
       />
-    </div>
+      <RingtonePreview value={ringtone.value ?? ""} />
+    </>
   );
 };

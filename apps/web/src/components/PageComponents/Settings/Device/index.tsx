@@ -1,17 +1,20 @@
+import { getFirmwareTimezoneOptions } from "@core/timezones.ts";
+import { useSettingsReadOnly } from "@components/Settings/SettingsReadOnly.tsx";
 import { useWaitForConfig } from "@app/core/hooks/useWaitForConfig";
 import {
   type DeviceValidation,
   DeviceValidationSchema,
+  toDeviceConfig,
+  toDeviceFormValues,
 } from "@app/validation/config/device.ts";
 import { useUnsafeRolesDialog } from "@components/Dialog/UnsafeRolesDialog/useUnsafeRolesDialog.ts";
 import {
   DynamicForm,
   type DynamicFormFormInit,
 } from "@components/Form/DynamicForm.tsx";
-import { getFirmwareTimezoneOptions } from "@core/timezones.ts";
 import { useDevice } from "@core/stores";
-import { Protobuf } from "@meshtastic/sdk";
-import { useConfigEditor, useSignal } from "@meshtastic/sdk-react";
+import { Protobuf } from "@core/protobuf.ts";
+import { useConfigEditor, useSignal } from "@core/kmp/hooks";
 import { useTranslation } from "react-i18next";
 
 interface DeviceConfigProps {
@@ -29,6 +32,7 @@ export const Device = ({ onFormInit }: DeviceConfigProps) => {
 
   const { config, getEffectiveConfig } = useDevice();
   const editor = useConfigEditor();
+  const readOnly = useSettingsReadOnly();
   const radio = useSignal(editor?.radio ?? EMPTY_RADIO_SIGNAL);
   const effective =
     radio.device ??
@@ -38,116 +42,141 @@ export const Device = ({ onFormInit }: DeviceConfigProps) => {
 
   const { t } = useTranslation("config");
   const { validateRoleSelection } = useUnsafeRolesDialog();
-  const timezoneOptions = getFirmwareTimezoneOptions(effective?.tzdef);
 
   const onSubmit = (data: DeviceValidation) => {
     if (!editor) return;
     editor.setRadioSection(
       "device",
-      data as unknown as Protobuf.Config.Config_DeviceConfig,
+      toDeviceConfig(data) as unknown as Protobuf.Config.Config_DeviceConfig,
     );
   };
 
   return (
-    <DynamicForm<DeviceValidation>
-      onSubmit={onSubmit}
-      onFormInit={onFormInit}
-      validationSchema={DeviceValidationSchema}
-      defaultValues={config.device}
-      values={effective}
-      fieldGroups={[
-        {
-          label: t("device.options.label"),
-          description: t("device.options.description"),
-          fields: [
-            {
-              type: "select",
-              name: "role",
-              label: t("device.role.label"),
-              description: t("device.role.description"),
-              validate: validateRoleSelection,
-              properties: {
-                enumValue: Protobuf.Config.Config_DeviceConfig_Role,
-                formatEnumName: true,
+    <>
+      <label className="flex flex-col gap-2">
+        Timezone preset
+        <select
+          aria-label="Timezone preset"
+          className="rounded-control border border-input bg-surface p-2"
+          value={effective?.tzdef ?? ""}
+          disabled={readOnly}
+          onChange={(event) =>
+            editor?.setRadioSection("device", { tzdef: event.target.value })
+          }
+        >
+          <option value="">Device default</option>
+          {getFirmwareTimezoneOptions(effective?.tzdef).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <DynamicForm<DeviceValidation>
+        onSubmit={onSubmit}
+        onFormInit={onFormInit}
+        validationSchema={DeviceValidationSchema}
+        defaultValues={toDeviceFormValues(config.device)}
+        values={toDeviceFormValues(effective)}
+        fieldGroups={[
+          {
+            label: t("device.options.label"),
+            description: t("device.options.description"),
+            fields: [
+              {
+                type: "select",
+                name: "role",
+                label: t("device.role.label"),
+                description: t("device.role.description"),
+                validate: validateRoleSelection,
+                properties: {
+                  enumValue: Protobuf.Config.Config_DeviceConfig_Role,
+                  formatEnumName: true,
+                },
               },
-            },
-            {
-              type: "select",
-              name: "rebroadcastMode",
-              label: t("device.rebroadcastMode.label"),
-              description: t("device.rebroadcastMode.description"),
-              properties: {
-                enumValue: Protobuf.Config.Config_DeviceConfig_RebroadcastMode,
-                formatEnumName: true,
+              {
+                type: "select",
+                name: "rebroadcastMode",
+                label: t("device.rebroadcastMode.label"),
+                description: t("device.rebroadcastMode.description"),
+                properties: {
+                  enumValue:
+                    Protobuf.Config.Config_DeviceConfig_RebroadcastMode,
+                  formatEnumName: true,
+                },
               },
-            },
-            {
-              type: "number",
-              name: "nodeInfoBroadcastSecs",
-              label: t("device.nodeInfoBroadcastInterval.label"),
-              description: t("device.nodeInfoBroadcastInterval.description"),
-              properties: { suffix: t("unit.second.plural") },
-            },
-          ],
-        },
-        {
-          label: t("device.hardware.label"),
-          description: t("device.hardware.description"),
-          fields: [
-            {
-              type: "toggle",
-              name: "doubleTapAsButtonPress",
-              label: t("device.doubleTapAsButtonPress.label"),
-              description: t("device.doubleTapAsButtonPress.description"),
-            },
-            {
-              type: "toggle",
-              name: "disableTripleClick",
-              label: t("device.disableTripleClick.label"),
-              description: t("device.disableTripleClick.description"),
-            },
-            {
-              type: "toggle",
-              name: "ledHeartbeatDisabled",
-              label: t("device.ledHeartbeatDisabled.label"),
-              description: t("device.ledHeartbeatDisabled.description"),
-            },
-          ],
-        },
-        {
-          label: t("device.timeZone.label"),
-          description: t("device.timeZone.description"),
-          fields: [
-            {
-              type: "select",
-              name: "tzdef",
-              label: t("device.posixTimezone.label"),
-              description: t("device.posixTimezone.description"),
-              properties: {
-                options: timezoneOptions,
+              {
+                type: "number",
+                name: "nodeInfoBroadcastSecs",
+                label: t("device.nodeInfoBroadcastInterval.label"),
+                description: t("device.nodeInfoBroadcastInterval.description"),
+                properties: { suffix: t("unit.second.plural") },
               },
-            },
-          ],
-        },
-        {
-          label: t("device.gpio.label"),
-          description: t("device.gpio.description"),
-          fields: [
-            {
-              type: "number",
-              name: "buttonGpio",
-              label: t("device.buttonPin.label"),
-              description: t("device.buttonPin.description"),
-            },
-            {
-              type: "number",
-              name: "buzzerGpio",
-              label: t("device.buzzerPin.label"),
-              description: t("device.buzzerPin.description"),
-            },
-          ],
-        },
-      ]}
-    />
+            ],
+          },
+          {
+            label: t("device.hardware.label"),
+            description: t("device.hardware.description"),
+            fields: [
+              {
+                type: "toggle",
+                name: "doubleTapAsButtonPress",
+                label: t("device.doubleTapAsButtonPress.label"),
+                description: t("device.doubleTapAsButtonPress.description"),
+              },
+              {
+                type: "toggle",
+                name: "tripleClickAdHocPing",
+                label: t("device.tripleClickAdHocPing.label"),
+                description: t("device.tripleClickAdHocPing.description"),
+              },
+              {
+                type: "toggle",
+                name: "ledHeartbeat",
+                label: t("device.ledHeartbeat.label"),
+                description: t("device.ledHeartbeat.description"),
+              },
+            ],
+          },
+          {
+            label: t("device.timeZone.label"),
+            description: t("device.timeZone.description"),
+            fields: [
+              {
+                type: "text",
+                name: "tzdef",
+                label: t("device.posixTimezone.label"),
+                description: t("device.posixTimezone.description"),
+                properties: {
+                  fieldLength: {
+                    max: 64,
+                    currentValueLength: effective?.tzdef?.length,
+                    showCharacterCount: true,
+                  },
+                },
+              },
+            ],
+          },
+          {
+            label: t("device.gpio.label"),
+            description: t("device.gpio.description"),
+            fields: [
+              {
+                type: "number",
+                name: "buttonGpio",
+                label: t("device.buttonPin.label"),
+                description: t("device.buttonPin.description"),
+              },
+              {
+                type: "number",
+                name: "buzzerGpio",
+                label: t("device.buzzerPin.label"),
+                description: t("device.buzzerPin.description"),
+              },
+            ],
+          },
+        ]}
+      />
+    </>
   );
 };

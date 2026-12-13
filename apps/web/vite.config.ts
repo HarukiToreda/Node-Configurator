@@ -1,16 +1,16 @@
 import { execSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import tailwindcss from "@tailwindcss/vite";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
-import { createHtmlPlugin } from "vite-plugin-html";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 let hash = "";
-let version = "v0.0.0";
+// Builds without tags (staging, previews, shallow clones) leave this empty,
+// so the app shows only the commit rather than a made-up version.
+let version = "";
 try {
   hash = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
 } catch (error) {
@@ -19,22 +19,44 @@ try {
 }
 
 try {
-  const latestTag = execSync("git tag --sort=-v:refname", {
+  version = execSync("git describe --tags --abbrev=0", {
     encoding: "utf8",
-  })
-    .split(/\r?\n/)
-    .map((tag) => tag.trim())
-    .find(Boolean);
-
-  if (latestTag) {
-    version = latestTag;
-  }
-} catch {
-  // Leave the fallback version in place when tags are unavailable.
+  }).trim();
+} catch (error) {
+  console.error("Error getting git version:", error);
 }
 
 const CONTENT_SECURITY_POLICY =
-  "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn-cookieyes.com; style-src 'self' 'unsafe-inline' data: https://rsms.me https://cdn.jsdelivr.net; img-src 'self' data:; font-src 'self' data: https://rsms.me https://cdn.jsdelivr.net; worker-src 'self' blob:; object-src 'none'; base-uri 'self';";
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://cdn-cookieyes.com; style-src 'self' 'unsafe-inline' data: https://rsms.me https://cdn.jsdelivr.net; img-src 'self' data:; font-src 'self' data: https://rsms.me https://cdn.jsdelivr.net; worker-src 'self' blob:; object-src 'none'; base-uri 'self';";
+
+/** Sets the page title and, when given a client ID, adds the CookieYes banner. */
+function indexHtml(options: {
+  title: string;
+  cookieYesClientId?: string;
+}): Plugin {
+  return {
+    name: "meshtastic:index-html",
+    transformIndexHtml: (html) => ({
+      html: html.replace(
+        /<title>.*<\/title>/,
+        `<title>${options.title}</title>`,
+      ),
+      tags: options.cookieYesClientId
+        ? [
+            // This is for GDPR/CCPA compliance
+            {
+              tag: "script",
+              attrs: {
+                async: true,
+                src: `https://cdn-cookieyes.com/client_data/${options.cookieYesClientId}/script.js`,
+              },
+              injectTo: "head-prepend",
+            },
+          ]
+        : [],
+    }),
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd());
@@ -42,60 +64,19 @@ export default defineConfig(({ mode }) => {
   const isProd = mode === "production";
   const isTest = env.VITE_IS_TEST;
   const useHTTPS = env.VITE_USE_HTTPS === "true";
-  const isGitHubPages = env.VITE_GITHUB_PAGES === "true";
-  const repositoryName = process.env.GITHUB_REPOSITORY?.split("/")[1];
-  const base =
-    env.VITE_BASE_PATH ||
-    (isGitHubPages && repositoryName ? `/${repositoryName}/` : "/");
 
   return {
-    base,
+    base: env.VITE_GITHUB_PAGES === "true" ? "/Node-Configurator/" : "/",
     plugins: [
       react(),
       tailwindcss(),
       ...(useHTTPS ? [basicSsl()] : []),
-      createHtmlPlugin({
-        inject: {
-          data: {
-            title: isTest ? "Haru Client (TEST)" : "Haru Client",
-            cookieYesScript:
-              isProd && env.VITE_COOKIEYES_CLIENT_ID
-                ? // This is for GDPR/CCPA compliance
-                  `<script async src="https://cdn-cookieyes.com/client_data/${env.VITE_COOKIEYES_CLIENT_ID}/script.js"></script>`
-                : "",
-          },
-        },
+      indexHtml({
+        title: isTest ? "Haru Client (TEST)" : "Haru Client",
+        cookieYesClientId: isProd ? env.VITE_COOKIEYES_CLIENT_ID : undefined,
       }),
-      {
-        // vite-plugin-pwa writes dist/sw.js via a raw fs.writeFile in its
-        // closeBundle hook, on the assumption that outDir already exists
-        // from the main bundle write. On some CI filesystems that write
-        // hasn't landed yet when closeBundle fires, so sw.js's own write
-        // throws ENOENT. Guarantee the directory exists just before that
-        // hook runs.
-        name: "ensure-out-dir-before-pwa",
-        closeBundle: {
-          order: "pre",
-          handler() {
-            mkdirSync(path.resolve(process.cwd(), "dist"), {
-              recursive: true,
-            });
-          },
-        },
-      },
       VitePWA({
         selfDestroying: true,
-        manifest: {
-          name: "Haru Client",
-          short_name: "Haru Client",
-          description: "Haru Client",
-          start_url: base,
-          scope: base,
-          display: "standalone",
-          background_color: "#ffffff",
-          theme_color: "#67ea94",
-          lang: "en",
-        },
       }),
     ],
     optimizeDeps: {

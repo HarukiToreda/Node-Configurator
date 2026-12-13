@@ -1,10 +1,13 @@
 allowBuilds:
-  '@bufbuild/buf': true
-  "@serialport/bindings-cpp": false
   "@tailwindcss/oxide": false
   "core-js": false
   esbuild: false
-minimumReleaseAge: 2880 # package dependency library must be at least 2 days old
+minimumReleaseAge: 0 # Disabled (temporarily?); pnpm 12 also enforces this against existing lockfile entries
 packages:
   - "packages/*"
   - "apps/*"
+
+# Resolve every @meshtastic/protobufs dependency to the workspace package so
+# the whole repo shares one copy of the generated types.
+overrides:
+  "@meshtastic/protobufs": "workspace:*"

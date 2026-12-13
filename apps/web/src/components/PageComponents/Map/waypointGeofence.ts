@@ -1,5 +1,5 @@
 import type { WaypointWithMetadata } from "@core/stores";
-import type { Protobuf } from "@meshtastic/sdk";
+import type { Protobuf } from "@core/protobuf.ts";
 
 export const waypointNeedsReplacement = (
   previousWaypoint: WaypointWithMetadata | undefined,

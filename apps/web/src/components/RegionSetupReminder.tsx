@@ -1,6 +1,6 @@
 import { Button } from "@components/UI/Button.tsx";
 import { useToast } from "@core/hooks/useToast.ts";
-import { useIsRegionUnset } from "@meshtastic/sdk-react";
+import { useIsRegionUnset } from "@core/kmp/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,7 +45,7 @@ export const RegionSetupReminder = (): null => {
           className="w-full"
           onClick={() => {
             dismiss();
-            navigate({ to: "/settings/radio" });
+            navigate({ to: "/settings/lora" });
           }}
         >
           {t("regionSetup.cta", { defaultValue: "Set region" })}

@@ -29,7 +29,7 @@ export function parseRtttl(rtttl: string): ParsedRtttlNote[] {
     throw new Error("RTTTL must use name:defaults:notes format.");
   }
 
-  const [, defaultsSection, notesSection] = parts;
+  const [, defaultsSection = "", notesSection = ""] = parts;
   const defaults = parseDefaults(defaultsSection);
   const noteTokens = notesSection
     .split(",")
@@ -215,7 +215,7 @@ function parseNoteToken(
     : defaults.octave;
 
   const wholeNoteMs = ((60 * 1000) / defaults.bpm) * 4;
-  const durationMs = wholeNoteMs / duration * (dotted ? 1.5 : 1);
+  const durationMs = (wholeNoteMs / duration) * (dotted ? 1.5 : 1);
 
   if (noteName === "p") {
     return { frequency: null, durationMs };

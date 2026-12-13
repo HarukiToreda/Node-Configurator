@@ -1,4 +1,4 @@
-import type { Protobuf } from "@meshtastic/sdk";
+import type { Protobuf } from "@core/protobuf.ts";
 import { vi } from "vitest";
 import type { Device } from "./index.ts";
 
@@ -16,7 +16,6 @@ export const mockDeviceStore: Device = {
   id: 0,
   myNodeNum: 123456,
   status: 5 as const,
-  connectionPhase: "disconnected",
   connectionId: null,
   channels: new Map(),
   config: {} as Protobuf.LocalOnly.LocalConfig,
@@ -24,10 +23,14 @@ export const mockDeviceStore: Device = {
   hardware: {} as Protobuf.Mesh.MyNodeInfo,
   metadata: new Map(),
   traceroutes: new Map(),
-  waypointOverrides: new Map(),
-  connection: undefined,
   activeNode: 0,
   waypoints: [],
+  waypointOverrides: new Map(),
+  serialLogs: [],
+  addSerialLogEntry: vi.fn(),
+  clearSerialLogs: vi.fn(),
+  getDisplayedWaypoints: vi.fn().mockReturnValue([]),
+  setWaypointDisplayOverride: vi.fn(),
   pendingSettingsChanges: false,
   messageDraft: "",
   dialog: {
@@ -37,7 +40,6 @@ export const mockDeviceStore: Device = {
     reboot: false,
     deviceName: false,
     nodeRemoval: false,
-    pkiBackup: false,
     nodeDetails: false,
     unsafeRoles: false,
     refreshKeys: false,
@@ -50,11 +52,10 @@ export const mockDeviceStore: Device = {
     factoryResetDevice: false,
   },
   clientNotifications: [],
-  serialLogs: [],
   neighborInfo: new Map(),
+  adminAccessNodes: [],
 
   setStatus: vi.fn(),
-  setConnectionPhase: vi.fn(),
   setConnectionId: vi.fn(),
   setConfig: vi.fn(),
   setModuleConfig: vi.fn(),
@@ -65,11 +66,8 @@ export const mockDeviceStore: Device = {
   setPendingSettingsChanges: vi.fn(),
   addChannel: vi.fn(),
   addWaypoint: vi.fn(),
-  setWaypointDisplayOverride: vi.fn(),
   removeWaypoint: vi.fn(),
   getWaypoint: vi.fn(),
-  getDisplayedWaypoints: vi.fn(() => []),
-  addConnection: vi.fn(),
   addTraceRoute: vi.fn(),
   addMetadata: vi.fn(),
   setDialogOpen: vi.fn(),
@@ -81,6 +79,5 @@ export const mockDeviceStore: Device = {
   getClientNotification: vi.fn(),
   getNeighborInfo: vi.fn(),
   addNeighborInfo: vi.fn(),
-  addSerialLogEntry: vi.fn(),
-  clearSerialLogs: vi.fn(),
+  setAdminAccess: vi.fn(),
 };

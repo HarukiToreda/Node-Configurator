@@ -1,12 +1,19 @@
+import type { FieldError } from "react-hook-form";
 import { createZodResolver } from "@components/Form/createZodResolver.ts";
 import {
   DynamicFormField,
   type FieldProps,
 } from "@components/Form/DynamicFormField.tsx";
 import { FieldWrapper } from "@components/Form/FormWrapper.tsx";
+import { useRebaseFormDefaults } from "@components/Form/useRebaseFormDefaults.ts";
+import { SettingsCard } from "@components/Settings/SettingsCard.tsx";
+import {
+  READ_ONLY_INLINE_CLASS,
+  READ_ONLY_ROWS_CLASS,
+  ReadOnlyFieldset,
+} from "@components/Settings/SettingsReadOnly.tsx";
 import { Button } from "@components/UI/Button.tsx";
-import { Heading } from "@components/UI/Typography/Heading.tsx";
-import { Subtle } from "@components/UI/Typography/Subtle.tsx";
+import { cn } from "@core/utils/cn.ts";
 import { type ReactNode, useEffect } from "react";
 import {
   type Control,
@@ -45,6 +52,12 @@ export interface GenericFormElementProps<T extends FieldValues, Y> {
   field: Y;
   isDirty?: boolean;
   invalid?: boolean;
+  /**
+   * Saves the form as a change would, for a field whose value lands after
+   * the change event (e.g. once a confirmation dialog resolves). Unset when
+   * the form saves on submit.
+   */
+  submit?: () => void;
 }
 
 export interface DynamicFormProps<T extends FieldValues> {
@@ -62,6 +75,14 @@ export interface DynamicFormProps<T extends FieldValues> {
     valid?: boolean;
     validationText?: string;
     fields: FieldProps<T>[];
+    /** Rows rendered before the fields, e.g. read-only key rows. */
+    content?: ReactNode;
+    /**
+     * The content disables its own editable controls while settings are
+     * read-only, so its copy buttons stay usable. Otherwise all of it is
+     * disabled.
+     */
+    contentHandlesReadOnly?: boolean;
     /** Optional JSX rendered after the field list (e.g. action buttons that
      * reach into the form via useFormContext). */
     footer?: ReactNode;
@@ -98,6 +119,11 @@ export function DynamicForm<T extends FieldValues>({
   });
 
   const methods = propMethods ?? internalMethods;
+  // A form passed in rebases its own defaults.
+  useRebaseFormDefaults(
+    internalMethods,
+    propMethods ? undefined : defaultValues,
+  );
 
   const { handleSubmit, control, getValues, formState, getFieldState } =
     methods;
@@ -139,55 +165,105 @@ export function DynamicForm<T extends FieldValues>({
   return (
     <FormProvider {...methods}>
       <form
-        className="space-y-4"
+        className="flex flex-col gap-5"
         {...(submitType === "onSubmit"
           ? { onSubmit: handleSubmit(onSubmit) }
           : { onChange: handleSubmit(onSubmit) })}
       >
         {fieldGroups.map((fieldGroup) => (
-          <div key={fieldGroup.label} className="space-y-3 sm:space-y-2.5">
-            <div>
-              <Heading as="h4" className="font-medium text-lg">
-                {fieldGroup.label}
-              </Heading>
-              <Subtle className="text-xs">{fieldGroup.description}</Subtle>
-              <Subtle className="text-xs font-semibold">
-                {fieldGroup?.notes}
-              </Subtle>
-            </div>
-
+          <SettingsCard
+            key={fieldGroup.label}
+            title={fieldGroup.label}
+            description={
+              fieldGroup.notes ? (
+                <>
+                  {fieldGroup.description}
+                  <span className="mt-1 block font-semibold text-secondary">
+                    {fieldGroup.notes}
+                  </span>
+                </>
+              ) : (
+                fieldGroup.description
+              )
+            }
+          >
+            {fieldGroup.content == null || fieldGroup.contentHandlesReadOnly ? (
+              fieldGroup.content
+            ) : (
+              <ReadOnlyFieldset className={READ_ONLY_ROWS_CLASS}>
+                {fieldGroup.content}
+              </ReadOnlyFieldset>
+            )}
             {fieldGroup.fields.map((field) => {
-              const error = get(formState.errors, field.name as string);
+              const error = get(formState.errors, field.name) as
+                | (FieldError & { params?: Record<string, unknown> })
+                | undefined;
+              const fieldState = getFieldState(field.name);
+              const fieldControl = (
+                <DynamicFormField
+                  field={field}
+                  control={control}
+                  disabled={isDisabled(field.disabledBy, field.disabled)}
+                  isDirty={fieldState.isDirty}
+                  invalid={fieldState.invalid}
+                  submit={
+                    submitType === "onChange"
+                      ? () => void handleSubmit(onSubmit)()
+                      : undefined
+                  }
+                />
+              );
               return (
                 <FieldWrapper
                   key={field.label}
                   label={field.label}
                   fieldName={field.name}
                   description={field.description}
+                  dirty={fieldState.isDirty}
+                  stacked={field.type === "multiSelect"}
                   valid={!error}
                   validationText={
                     error
                       ? String(
-                          t([`formValidation.${error.type}`, error.message], {
-                            returnObjects: false,
-                            ...error.params,
-                          }),
+                          t(
+                            [
+                              `formValidation.${error.type}`,
+                              error.message ?? "",
+                            ],
+                            {
+                              returnObjects: false,
+                              ...error.params,
+                            },
+                          ),
                         )
                       : ""
                   }
                 >
-                  <DynamicFormField
-                    field={field}
-                    control={control}
-                    disabled={isDisabled(field.disabledBy, field.disabled)}
-                    isDirty={getFieldState(field.name).isDirty}
-                    invalid={getFieldState(field.name).invalid}
-                  />
+                  {/* An always-disabled field (e.g. node ID) is display
+                        only; leaving it unwrapped keeps its copy button. */}
+                  {field.disabled === true ? (
+                    fieldControl
+                  ) : (
+                    <ReadOnlyFieldset
+                      className={cn(
+                        READ_ONLY_INLINE_CLASS,
+                        field.type === "multiSelect" && "w-full",
+                      )}
+                    >
+                      {fieldControl}
+                    </ReadOnlyFieldset>
+                  )}
                 </FieldWrapper>
               );
             })}
-            {fieldGroup.footer}
-          </div>
+            {fieldGroup.footer ? (
+              <div className="border-t border-subtle px-4 py-3.5">
+                <ReadOnlyFieldset className="m-0 min-w-0 border-0 p-0">
+                  {fieldGroup.footer}
+                </ReadOnlyFieldset>
+              </div>
+            ) : null}
+          </SettingsCard>
         ))}
         {hasSubmitButton && (
           <Button type="submit" variant="outline" disabled={!formState.isValid}>

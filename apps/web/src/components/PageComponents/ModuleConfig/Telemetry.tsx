@@ -8,8 +8,8 @@ import {
   type DynamicFormFormInit,
 } from "@components/Form/DynamicForm.tsx";
 import { useDevice } from "@core/stores";
-import { Protobuf } from "@meshtastic/sdk";
-import { useConfigEditor, useSignal } from "@meshtastic/sdk-react";
+import { Protobuf } from "@core/protobuf.ts";
+import { useConfigEditor, useSignal } from "@core/kmp/hooks";
 import { useTranslation } from "react-i18next";
 
 interface TelemetryModuleConfigProps {
@@ -154,12 +154,6 @@ export const Telemetry = ({ onFormInit }: TelemetryModuleConfigProps) => {
             },
             {
               type: "toggle",
-              name: "airQualityScreenEnabled",
-              label: t("telemetry.airQualityScreenEnabled.label"),
-              description: t("telemetry.airQualityScreenEnabled.description"),
-            },
-            {
-              type: "toggle",
               name: "powerMeasurementEnabled",
               label: t("telemetry.powerMeasurementEnabled.label"),
               description: t("telemetry.powerMeasurementEnabled.description"),
@@ -176,25 +170,6 @@ export const Telemetry = ({ onFormInit }: TelemetryModuleConfigProps) => {
               name: "powerScreenEnabled",
               label: t("telemetry.powerScreenEnabled.label"),
               description: t("telemetry.powerScreenEnabled.description"),
-            },
-            {
-              type: "toggle",
-              name: "healthMeasurementEnabled",
-              label: t("telemetry.healthMeasurementEnabled.label"),
-              description: t("telemetry.healthMeasurementEnabled.description"),
-            },
-            {
-              type: "number",
-              name: "healthUpdateInterval",
-              label: t("telemetry.healthUpdateInterval.label"),
-              description: t("telemetry.healthUpdateInterval.description"),
-              properties: { suffix: t("unit.second.plural") },
-            },
-            {
-              type: "toggle",
-              name: "healthScreenEnabled",
-              label: t("telemetry.healthScreenEnabled.label"),
-              description: t("telemetry.healthScreenEnabled.description"),
             },
           ],
         },

@@ -1,8 +1,10 @@
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { pruneAtStartup } from "@core/connections/status.ts";
+import { meshRegistry } from "@core/kmp/registry.ts";
 import { evictOldestEntries } from "@core/stores/utils/evictOldestEntries.ts";
 import { createStorage } from "@core/stores/utils/indexDB.ts";
-import { type MeshDevice, Protobuf, Types } from "@meshtastic/sdk";
-import { type Draft, produce } from "immer";
+import { Protobuf, Types } from "@core/protobuf.ts";
+import { enableMapSet, produce, type Draft } from "immer";
 import { create as createStore, type StateCreator } from "zustand";
 import {
   type PersistOptions,
@@ -14,11 +16,13 @@ import type {
   ConnectionId,
   Dialogs,
   DialogVariant,
-  SerialLogEntry,
   ValidConfigType,
   ValidModuleConfigType,
   WaypointWithMetadata,
+  SerialLogEntry,
 } from "./types.ts";
+
+enableMapSet();
 
 const IDB_KEY_NAME = "meshtastic-device-store";
 const CURRENT_STORE_VERSION = 0;
@@ -26,12 +30,16 @@ const DEVICESTORE_RETENTION_NUM = 10;
 const TRACEROUTE_TARGET_RETENTION_NUM = 100; // Number of traceroutes targets to keep
 const TRACEROUTE_ROUTE_RETENTION_NUM = 100; // Number of traceroutes to keep per target
 const WAYPOINT_RETENTION_NUM = 100;
-const SERIAL_LOG_RETENTION_NUM = 2000;
 
 type DeviceData = {
   // Persisted data
   id: number;
   myNodeNum: number | undefined;
+  /**
+   * Hex of MyNodeInfo.device_id. Firmware 2.8 derives the node number from
+   * the public key, so it changes on upgrade or re-key; this id doesn't.
+   */
+  hardwareId?: string;
   traceroutes: Map<
     number,
     Types.PacketMetadata<Protobuf.Mesh.RouteDiscovery>[]
@@ -39,33 +47,46 @@ type DeviceData = {
   waypoints: WaypointWithMetadata[];
   waypointOverrides: Map<number, WaypointWithMetadata>;
   neighborInfo: Map<number, Protobuf.Mesh.NeighborInfo>;
+  /**
+   * Nodes that answered an admin request from this radio, so list its
+   * public key as an admin key. Learned by checking; a refusal removes one.
+   * Valid only while the radio still has `adminAccessKey`; read it through
+   * `rememberedAdminAccess`.
+   */
+  adminAccessNodes: number[];
+  /** This radio's public key (base64) when `adminAccessNodes` was learned. */
+  adminAccessKey?: string;
 };
-export type ConnectionPhase =
-  | "disconnected"
-  | "connecting"
-  | "configuring"
-  | "configured";
-
 export interface Device extends DeviceData {
   // Ephemeral state (not persisted)
   status: Types.DeviceStatusEnum;
-  connectionPhase: ConnectionPhase;
   connectionId: ConnectionId | null;
   channels: Map<Types.ChannelNumber, Protobuf.Channel.Channel>;
   config: Protobuf.LocalOnly.LocalConfig;
   moduleConfig: Protobuf.LocalOnly.LocalModuleConfig;
   hardware: Protobuf.Mesh.MyNodeInfo;
   metadata: Map<number, Protobuf.Mesh.DeviceMetadata>;
-  connection?: MeshDevice;
   activeNode: number;
   pendingSettingsChanges: boolean;
   messageDraft: string;
   dialog: Dialogs;
   clientNotifications: Protobuf.Mesh.ClientNotification[];
   serialLogs: SerialLogEntry[];
+  addSerialLogEntry: (entry: SerialLogEntry) => void;
+  clearSerialLogs: () => void;
+  setWaypointDisplayOverride: (
+    waypointId: number,
+    override:
+      | Partial<Protobuf.Mesh.Waypoint>
+      | WaypointWithMetadata
+      | undefined,
+    channel?: number,
+    from?: number,
+    rxTime?: Date,
+  ) => void;
+  getDisplayedWaypoints: () => WaypointWithMetadata[];
 
   setStatus: (status: Types.DeviceStatusEnum) => void;
-  setConnectionPhase: (phase: ConnectionPhase) => void;
   setConnectionId: (id: ConnectionId | null) => void;
   setConfig: (config: Protobuf.Config.Config) => void;
   setModuleConfig: (config: Protobuf.ModuleConfig.ModuleConfig) => void;
@@ -85,20 +106,8 @@ export interface Device extends DeviceData {
     from: number,
     rxTime: Date,
   ) => void;
-  setWaypointDisplayOverride: (
-    waypointId: number,
-    override:
-      | Partial<Protobuf.Mesh.Waypoint>
-      | Protobuf.Mesh.Waypoint
-      | undefined,
-    channel?: Types.ChannelNumber,
-    from?: number,
-    rxTime?: Date,
-  ) => void;
   removeWaypoint: (waypointId: number, toMesh: boolean) => Promise<void>;
   getWaypoint: (waypointId: number) => WaypointWithMetadata | undefined;
-  getDisplayedWaypoints: () => WaypointWithMetadata[];
-  addConnection: (connection: MeshDevice) => void;
   addTraceRoute: (
     traceroute: Types.PacketMetadata<Protobuf.Mesh.RouteDiscovery>,
   ) => void;
@@ -119,8 +128,16 @@ export interface Device extends DeviceData {
     neighborInfo: Protobuf.Mesh.NeighborInfo,
   ) => void;
   getNeighborInfo: (nodeNum: number) => Protobuf.Mesh.NeighborInfo | undefined;
-  addSerialLogEntry: (entry: SerialLogEntry) => void;
-  clearSerialLogs: () => void;
+  /**
+   * Remembers (or forgets) that this radio, holding `localPublicKey`
+   * (base64), can manage `nodeNum` remotely. A different key than the
+   * stored one starts the list afresh.
+   */
+  setAdminAccess: (
+    nodeNum: number,
+    authorized: boolean,
+    localPublicKey: string,
+  ) => void;
 }
 
 export interface deviceState {
@@ -156,6 +173,7 @@ interface PrivateDeviceState extends deviceState {
 
 type DevicePersisted = {
   devices: Map<number, DeviceData>;
+  savedConnections: Connection[];
 };
 
 function normalizeWaypointMetadata(
@@ -310,36 +328,34 @@ function deviceFactory(
   data?: Partial<DeviceData>,
 ): Device {
   const myNodeNum = data?.myNodeNum;
+  const hardwareId = data?.hardwareId;
   const traceroutes =
     data?.traceroutes ??
     new Map<number, Types.PacketMetadata<Protobuf.Mesh.RouteDiscovery>[]>();
-  const waypointOverrides =
-    data?.waypointOverrides ?? new Map<number, WaypointWithMetadata>();
-  const nowSeconds = currentEpochSeconds();
-  const waypoints = (data?.waypoints ?? [])
-    .map((waypoint) =>
-      normalizeWaypoint(waypoint, waypointOverrides.get(waypoint.id)),
-    )
-    .filter((waypoint) => isWaypointActive(waypoint, nowSeconds));
+  const waypoints = data?.waypoints ?? [];
+  const waypointOverrides = new Map(data?.waypointOverrides ?? []);
   const neighborInfo =
     data?.neighborInfo ?? new Map<number, Protobuf.Mesh.NeighborInfo>();
+  const adminAccessNodes = data?.adminAccessNodes ?? [];
+  const adminAccessKey = data?.adminAccessKey;
   return {
     id,
     myNodeNum,
+    hardwareId,
     traceroutes,
     waypoints,
     waypointOverrides,
     neighborInfo,
+    adminAccessNodes,
+    adminAccessKey,
 
     status: Types.DeviceStatusEnum.DeviceDisconnected,
-    connectionPhase: "disconnected",
     connectionId: null,
     channels: new Map(),
     config: create(Protobuf.LocalOnly.LocalConfigSchema),
     moduleConfig: create(Protobuf.LocalOnly.LocalModuleConfigSchema),
     hardware: create(Protobuf.Mesh.MyNodeInfoSchema),
     metadata: new Map(),
-    connection: undefined,
     activeNode: 0,
     dialog: {
       import: false,
@@ -348,7 +364,6 @@ function deviceFactory(
       reboot: false,
       deviceName: false,
       nodeRemoval: false,
-      pkiBackup: false,
       nodeDetails: false,
       unsafeRoles: false,
       refreshKeys: false,
@@ -364,6 +379,23 @@ function deviceFactory(
     messageDraft: "",
     clientNotifications: [],
     serialLogs: [],
+    addSerialLogEntry: (entry) =>
+      set(
+        produce<PrivateDeviceState>((draft) => {
+          const device = draft.devices.get(id);
+          if (device) {
+            device.serialLogs.push(entry);
+            evictOldestEntries(device.serialLogs, 2000);
+          }
+        }),
+      ),
+    clearSerialLogs: () =>
+      set(
+        produce<PrivateDeviceState>((draft) => {
+          const device = draft.devices.get(id);
+          if (device) device.serialLogs = [];
+        }),
+      ),
 
     setStatus: (status: Types.DeviceStatusEnum) => {
       set(
@@ -371,16 +403,6 @@ function deviceFactory(
           const device = draft.devices.get(id);
           if (device) {
             device.status = status;
-          }
-        }),
-      );
-    },
-    setConnectionPhase: (phase: ConnectionPhase) => {
-      set(
-        produce<PrivateDeviceState>((draft) => {
-          const device = draft.devices.get(id);
-          if (device) {
-            device.connectionPhase = phase;
           }
         }),
       );
@@ -512,6 +534,10 @@ function deviceFactory(
                 device.moduleConfig.tak = config.payloadVariant.value;
                 break;
               }
+              case "meshBeacon": {
+                device.moduleConfig.meshBeacon = config.payloadVariant.value;
+                break;
+              }
             }
           }
         }),
@@ -541,27 +567,33 @@ function deviceFactory(
             throw new Error(`No DeviceStore found for id: ${id}`);
           }
           newDevice.myNodeNum = hardware.myNodeNum;
+          // Lockdown zeroes device_id, so an empty one identifies nothing.
+          const hardwareId =
+            hardware.deviceId.length > 0
+              ? Array.from(hardware.deviceId, (b) =>
+                  b.toString(16).padStart(2, "0"),
+                ).join("")
+              : undefined;
+          if (hardwareId) newDevice.hardwareId = hardwareId;
 
           for (const [otherId, oldStore] of draft.devices) {
-            if (otherId === id || oldStore.myNodeNum !== hardware.myNodeNum) {
+            const sameRadio =
+              oldStore.myNodeNum === hardware.myNodeNum ||
+              (hardwareId !== undefined && oldStore.hardwareId === hardwareId);
+            if (otherId === id || !sameRadio) {
               continue;
             }
             newDevice.traceroutes = oldStore.traceroutes;
-            newDevice.neighborInfo = oldStore.neighborInfo;
             newDevice.waypointOverrides = oldStore.waypointOverrides;
+            newDevice.neighborInfo = oldStore.neighborInfo;
+            newDevice.adminAccessNodes = oldStore.adminAccessNodes;
+            newDevice.adminAccessKey = oldStore.adminAccessKey;
 
             // Take this opportunity to remove stale waypoints
-            const nowSeconds = currentEpochSeconds();
-            newDevice.waypoints = oldStore.waypoints
-              .map((waypoint) =>
-                normalizeWaypoint(
-                  waypoint,
-                  newDevice.waypointOverrides.get(waypoint.id),
-                ),
-              )
-              .filter(
-                (waypoint) => !waypoint?.expire || waypoint.expire > nowSeconds,
-              );
+            newDevice.waypoints = oldStore.waypoints.filter(
+              (waypoint) =>
+                !waypoint?.expire || waypoint.expire > currentEpochSeconds(),
+            );
 
             // Drop old device
             draft.devices.delete(otherId);
@@ -721,7 +753,8 @@ function deviceFactory(
       }
 
       if (toMesh) {
-        if (!device.connection) {
+        const session = meshRegistry.active.peek();
+        if (!session) {
           return;
         }
 
@@ -734,11 +767,13 @@ function deviceFactory(
           expire: 1,
         });
 
-        await device.connection.sendWaypoint(
+        const outcome = await session.sendWaypoint(
           waypointToBroadcast,
           "broadcast",
           waypoint.metadata.channel,
         );
+        if (!outcome.ok)
+          throw new Error(outcome.reason ?? "Could not delete waypoint");
       }
 
       // Remove from store
@@ -797,16 +832,6 @@ function deviceFactory(
           const device = draft.devices.get(id);
           if (device) {
             device.activeNode = node;
-          }
-        }),
-      );
-    },
-    addConnection: (connection) => {
-      set(
-        produce<PrivateDeviceState>((draft) => {
-          const device = draft.devices.get(id);
-          if (device) {
-            device.connection = connection as unknown as Draft<MeshDevice>;
           }
         }),
       );
@@ -875,11 +900,7 @@ function deviceFactory(
         return;
       }
 
-      device.connection?.sendPacket(
-        toBinary(Protobuf.Admin.AdminMessageSchema, message),
-        Protobuf.Portnums.PortNum.ADMIN_APP,
-        "self",
-      );
+      void meshRegistry.active.peek()?.sendAdmin(message.payloadVariant);
     },
 
     addClientNotification: (
@@ -937,26 +958,26 @@ function deviceFactory(
       }
       return device.neighborInfo.get(nodeNum);
     },
-    addSerialLogEntry: (entry) => {
+    setAdminAccess: (nodeNum, authorized, localPublicKey) => {
       set(
         produce<PrivateDeviceState>((draft) => {
           const device = draft.devices.get(id);
           if (!device) {
             return;
           }
-          device.serialLogs.push(entry);
-          evictOldestEntries(device.serialLogs, SERIAL_LOG_RETENTION_NUM);
-        }),
-      );
-    },
-    clearSerialLogs: () => {
-      set(
-        produce<PrivateDeviceState>((draft) => {
-          const device = draft.devices.get(id);
-          if (!device) {
-            return;
+          // Learned under another key: none of it holds for this one.
+          if (device.adminAccessKey !== localPublicKey) {
+            device.adminAccessKey = localPublicKey;
+            device.adminAccessNodes = [];
           }
-          device.serialLogs = [];
+          const known = device.adminAccessNodes.includes(nodeNum);
+          if (authorized && !known) {
+            device.adminAccessNodes.push(nodeNum);
+          } else if (!authorized && known) {
+            device.adminAccessNodes = device.adminAccessNodes.filter(
+              (num) => num !== nodeNum,
+            );
+          }
         }),
       );
     },
@@ -1078,13 +1099,17 @@ const persistOptions: PersistOptions<PrivateDeviceState, DevicePersisted> = {
         {
           id: db.id,
           myNodeNum: db.myNodeNum,
+          hardwareId: db.hardwareId,
           traceroutes: db.traceroutes,
           waypoints: db.waypoints,
           waypointOverrides: db.waypointOverrides,
           neighborInfo: db.neighborInfo,
+          adminAccessNodes: db.adminAccessNodes,
+          adminAccessKey: db.adminAccessKey,
         },
       ]),
     ),
+    savedConnections: s.savedConnections,
   }),
   onRehydrateStorage: () => (state) => {
     if (!state) {
@@ -1117,24 +1142,29 @@ const persistOptions: PersistOptions<PrivateDeviceState, DevicePersisted> = {
           }
         }
         draft.devices = rebuilt as unknown as Map<number, Draft<Device>>;
-        draft.savedConnections = [];
-        draft.activeConnectionId = null;
 
-        // Stale in-flight states can't survive a reload — no JS code is
-        // running that could complete them. Reset any persisted
-        // "connecting" / "configuring" / "disconnecting" entries to
-        // "disconnected" so the connecting overlay (which keys off
-        // these statuses) doesn't get stuck visible on cold boot.
+        // No session survives a reload, so no persisted status past
+        // "disconnected" is true any more. Stale in-flight states would
+        // keep the connecting overlay up on cold boot, and a stale
+        // "configured" would make connect() think it is already connected.
         for (const conn of draft.savedConnections) {
           if (
             conn.status === "connecting" ||
             conn.status === "configuring" ||
-            conn.status === "disconnecting"
+            conn.status === "disconnecting" ||
+            conn.status === "configured" ||
+            conn.status === "connected"
           ) {
             conn.status = "disconnected";
             conn.error = undefined;
           }
         }
+
+        // A connect attempt saves its entry before the radio answers; one
+        // still pending now was cut off by a reload and can't finish, and
+        // a never-connected duplicate of a radio another entry reached is
+        // left over from one.
+        draft.savedConnections = pruneAtStartup(draft.savedConnections);
       }),
     );
   },

@@ -16,8 +16,9 @@ import {
 import { useMyNodeAsProto } from "@core/hooks/useNodesAsProto.ts";
 import { useToast } from "@core/hooks/useToast.ts";
 import { useDevice } from "@core/stores";
-import { Protobuf } from "@meshtastic/sdk";
-import { useConfigEditor, useSignal } from "@meshtastic/sdk-react";
+import { STAGED_FIXED_POSITION } from "@core/utils/stagedAdminKeys.ts";
+import { Protobuf } from "@core/protobuf.ts";
+import { useConfigEditor, useSignal } from "@core/kmp/hooks";
 import { LocateFixed } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useFormContext } from "react-hook-form";
@@ -27,12 +28,17 @@ interface PositionConfigProps {
   onFormInit: DynamicFormFormInit<PositionValidation>;
 }
 
+// Firmware stores altitude in meters; form displays user's chosen unit.
+const METERS_PER_FOOT = 0.3048;
+const metersToFeet = (m: number) => m / METERS_PER_FOOT;
+const feetToMeters = (ft: number) => ft * METERS_PER_FOOT;
+
 /**
  * Renders inside the Device GPS card. Pulls the browser's current location
  * via navigator.geolocation and writes lat/lng/altitude into the form.
  * No-op without a geolocation API (e.g. insecure context).
  */
-function UseBrowserLocationButton() {
+function UseBrowserLocationButton({ isImperial }: { isImperial: boolean }) {
   const { setValue } = useFormContext<PositionValidation>();
   const { toast } = useToast();
   const { t } = useTranslation("config");
@@ -57,7 +63,10 @@ function UseBrowserLocationButton() {
           pos.coords.altitude !== null &&
           !Number.isNaN(pos.coords.altitude)
         ) {
-          setValue("altitude", Math.round(pos.coords.altitude), {
+          const altitude = isImperial
+            ? metersToFeet(pos.coords.altitude)
+            : pos.coords.altitude;
+          setValue("altitude", Math.round(altitude), {
             shouldDirty: true,
           });
         }
@@ -86,6 +95,12 @@ function UseBrowserLocationButton() {
   );
 }
 
+const EMPTY_STAGED_SIGNAL = {
+  value: new Map() as ReadonlyMap<string, Protobuf.Admin.AdminMessage>,
+  peek: () => new Map() as ReadonlyMap<string, Protobuf.Admin.AdminMessage>,
+  subscribe: () => () => {},
+} as const;
+
 const EMPTY_RADIO_SIGNAL = {
   value: {} as { position?: Protobuf.Config.Config_PositionConfig },
   peek: () => ({}) as { position?: Protobuf.Config.Config_PositionConfig },
@@ -99,6 +114,7 @@ export const Position = ({ onFormInit }: PositionConfigProps) => {
   const editor = useConfigEditor();
   const myNode = useMyNodeAsProto();
   const radio = useSignal(editor?.radio ?? EMPTY_RADIO_SIGNAL);
+  const staged = useSignal(editor?.stagedAdminMessages ?? EMPTY_STAGED_SIGNAL);
 
   const effectivePosition =
     radio.position ??
@@ -112,21 +128,34 @@ export const Position = ({ onFormInit }: PositionConfigProps) => {
   const { t } = useTranslation("config");
 
   const currentPosition = myNode?.position;
+  // A staged fixed position (from this form or a profile import) is what
+  // the form shows, so coming back to the tab doesn't lose it.
+  const stagedVariant = staged.get(STAGED_FIXED_POSITION)?.payloadVariant;
+  const stagedPosition =
+    stagedVariant?.case === "setFixedPosition"
+      ? stagedVariant.value
+      : undefined;
+  const shownPosition = stagedPosition ?? currentPosition;
   const displayUnits = getEffectiveConfig("display")?.units;
+  const isImperial =
+    displayUnits === Protobuf.Config.Config_DisplayConfig_DisplayUnits.IMPERIAL;
 
   const formValues = useMemo(() => {
+    const altitudeMeters = shownPosition?.altitude ?? 0;
     return {
       ...config.position,
       ...effectivePosition,
-      latitude: currentPosition?.latitudeI
-        ? currentPosition.latitudeI / 1e7
+      latitude: shownPosition?.latitudeI
+        ? shownPosition.latitudeI / 1e7
         : undefined,
-      longitude: currentPosition?.longitudeI
-        ? currentPosition.longitudeI / 1e7
+      longitude: shownPosition?.longitudeI
+        ? shownPosition.longitudeI / 1e7
         : undefined,
-      altitude: currentPosition?.altitude ?? 0,
+      altitude: isImperial
+        ? Math.round(metersToFeet(altitudeMeters))
+        : altitudeMeters,
     } as PositionValidation;
-  }, [config.position, effectivePosition, currentPosition]);
+  }, [config.position, effectivePosition, shownPosition, isImperial]);
 
   const onSubmit = (data: PositionValidation) => {
     const {
@@ -144,25 +173,38 @@ export const Position = ({ onFormInit }: PositionConfigProps) => {
       );
     }
 
+    // One staged fixed position, replaced on each change and dropped by
+    // Reset. Unchanged coordinates stage nothing so Save stays idle.
+    let fixedPositionMessage: Protobuf.Admin.AdminMessage | undefined;
     if (
       data.fixedPosition &&
       data.latitude !== undefined &&
       data.longitude !== undefined
     ) {
-      const message = create(Protobuf.Admin.AdminMessageSchema, {
-        payloadVariant: {
-          case: "setFixedPosition",
-          value: create(Protobuf.Mesh.PositionSchema, {
-            latitudeI: Math.round(data.latitude * 1e7),
-            longitudeI: Math.round(data.longitude * 1e7),
-            altitude: data.altitude || 0,
-            time: Math.floor(Date.now() / 1000),
-          }),
-        },
-      });
-
-      editor?.queueAdminMessage(message);
+      const latitudeI = Math.round(data.latitude * 1e7);
+      const longitudeI = Math.round(data.longitude * 1e7);
+      const altitudeMeters = isImperial
+        ? Math.round(feetToMeters(data.altitude ?? 0))
+        : Math.round(data.altitude ?? 0);
+      const unchanged =
+        latitudeI === (currentPosition?.latitudeI ?? 0) &&
+        longitudeI === (currentPosition?.longitudeI ?? 0) &&
+        altitudeMeters === (currentPosition?.altitude ?? 0);
+      if (!unchanged) {
+        fixedPositionMessage = create(Protobuf.Admin.AdminMessageSchema, {
+          payloadVariant: {
+            case: "setFixedPosition",
+            value: create(Protobuf.Mesh.PositionSchema, {
+              latitudeI,
+              longitudeI,
+              altitude: altitudeMeters,
+              time: Math.floor(Date.now() / 1000),
+            }),
+          },
+        });
+      }
     }
+    editor?.stageAdminMessage(STAGED_FIXED_POSITION, fixedPositionMessage);
   };
 
   const onPositonFlagChange = useCallback(
@@ -220,7 +262,7 @@ export const Position = ({ onFormInit }: PositionConfigProps) => {
         {
           label: t("position.deviceGps.label"),
           description: t("position.deviceGps.description"),
-          footer: <UseBrowserLocationButton />,
+          footer: <UseBrowserLocationButton isImperial={isImperial} />,
           fields: [
             {
               type: "toggle",
@@ -236,7 +278,7 @@ export const Position = ({ onFormInit }: PositionConfigProps) => {
               properties: {
                 step: 0.0000001,
                 suffix: "Degrees",
-                fieldLength: { max: 10 },
+                fieldLength: { max: 12 },
               },
               disabledBy: [{ fieldName: "fixedPosition" }],
             },
@@ -248,7 +290,7 @@ export const Position = ({ onFormInit }: PositionConfigProps) => {
               properties: {
                 step: 0.0000001,
                 suffix: "Degrees",
-                fieldLength: { max: 10 },
+                fieldLength: { max: 13 },
               },
               disabledBy: [{ fieldName: "fixedPosition" }],
             },
@@ -257,19 +299,11 @@ export const Position = ({ onFormInit }: PositionConfigProps) => {
               name: "altitude",
               label: t("position.fixedPosition.altitude.label"),
               description: t("position.fixedPosition.altitude.description", {
-                unit:
-                  displayUnits ===
-                  Protobuf.Config.Config_DisplayConfig_DisplayUnits.IMPERIAL
-                    ? "Feet"
-                    : "Meters",
+                unit: isImperial ? "Feet" : "Meters",
               }),
               properties: {
-                step: 0.0000001,
-                suffix:
-                  displayUnits ===
-                  Protobuf.Config.Config_DisplayConfig_DisplayUnits.IMPERIAL
-                    ? "Feet"
-                    : "Meters",
+                step: 1,
+                suffix: isImperial ? "Feet" : "Meters",
               },
               disabledBy: [{ fieldName: "fixedPosition" }],
             },

@@ -1,3 +1,4 @@
+import { useActiveClient } from "@core/kmp/hooks";
 import { WaypointDialog } from "@components/Dialog/WaypointDialog.tsx";
 import { Button } from "@components/UI/Button.tsx";
 import { TimeAgo } from "@components/generic/TimeAgo.tsx";
@@ -19,7 +20,7 @@ import { useNodesAsProto } from "@core/hooks/useNodesAsProto.ts";
 import { useToast } from "@core/hooks/useToast.ts";
 import { useDevice, type WaypointWithMetadata } from "@core/stores";
 import { toLngLat } from "@core/utils/geo.ts";
-import { Protobuf } from "@meshtastic/sdk";
+import { Protobuf } from "@core/protobuf.ts";
 import { useNavigate } from "@tanstack/react-router";
 import { create } from "@bufbuild/protobuf";
 import { MapPinnedIcon } from "lucide-react";
@@ -44,6 +45,7 @@ const WaypointsPageContent = ({
 }): JSX.Element => {
   const { t } = useTranslation(["ui", "map", "channels"]);
   const device = useDevice();
+  const session = useActiveClient();
   const { hardware } = device;
   const { toast } = useToast();
   const nodes = useNodesAsProto();
@@ -145,7 +147,7 @@ const WaypointsPageContent = ({
     channelIndex: number,
     localDisplayWaypoint?: Partial<Protobuf.Mesh.Waypoint>,
   ) => {
-    if (!device.connection) {
+    if (!session) {
       throw new Error("No active device connection");
     }
 
@@ -167,7 +169,7 @@ const WaypointsPageContent = ({
         expire: 1,
       });
 
-      void device.connection
+      void session
         .sendWaypoint(
           deleteWaypoint,
           "broadcast",
@@ -183,16 +185,14 @@ const WaypointsPageContent = ({
         });
     }
 
-    void device.connection
-      .sendWaypoint(waypoint, "broadcast", channelIndex)
-      .catch(() => {
-        toast({
-          title: t("waypointDialog.error.updatedTitle", { ns: "map" }),
-          description: t("waypointDialog.error.updatedDescription", {
-            ns: "map",
-          }),
-        });
+    void session.sendWaypoint(waypoint, "broadcast", channelIndex).catch(() => {
+      toast({
+        title: t("waypointDialog.error.updatedTitle", { ns: "map" }),
+        description: t("waypointDialog.error.updatedDescription", {
+          ns: "map",
+        }),
       });
+    });
     const submittedAt = new Date();
     device.addWaypoint(
       waypoint,

@@ -1,129 +1,145 @@
+import { Bluetooth } from "@components/PageComponents/Settings/Bluetooth.tsx";
 import { Device } from "@components/PageComponents/Settings/Device/index.tsx";
 import { Display } from "@components/PageComponents/Settings/Display.tsx";
 import { Network } from "@components/PageComponents/Settings/Network/index.tsx";
 import { Position } from "@components/PageComponents/Settings/Position.tsx";
 import { Power } from "@components/PageComponents/Settings/Power.tsx";
-import { User } from "@components/PageComponents/Settings/User.tsx";
-import { Spinner } from "@components/UI/Spinner.tsx";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@components/UI/Tabs.tsx";
-import type { ValidConfigType } from "@core/stores";
-import { useConfigEditor, useSignal } from "@meshtastic/sdk-react";
-import { type ComponentType, Suspense, useMemo } from "react";
-import type { UseFormReturn } from "react-hook-form";
+import { SettingsCard } from "@components/Settings/SettingsCard.tsx";
+import { SettingRow } from "@components/UI/SettingRow.tsx";
+import { useDeviceCapabilities } from "@core/hooks/useDeviceCapabilities.ts";
+import { useConfigEditor, useSignal } from "@core/kmp/hooks";
+import { constantSignal } from "@core/kmp/signals.ts";
+import type { Protobuf } from "@core/protobuf.ts";
+import { dirtyDeviceTabs } from "@core/settings/dirty.ts";
+import type { DeviceSubsectionId } from "@core/settings/registry.ts";
+import { useNavigate } from "@tanstack/react-router";
+import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
+import { type ConfigProps, useSettingsTab } from "./sectionProps.ts";
 
-interface ConfigProps {
-  onFormInit: <T extends object>(methods: UseFormReturn<T>) => void;
-}
+const NO_DIRTY_SECTIONS = constantSignal<readonly string[]>([]);
+const NO_STAGED = constantSignal<ReadonlyMap<string, unknown>>(new Map());
 
-type TabItem = {
-  case: ValidConfigType | "user";
-  label: string;
+export type DeviceTab = {
+  key: DeviceSubsectionId;
+  labelKey: string;
+  /** `config` namespace key of the one-line description. */
+  descriptionKey: string;
   element: ComponentType<ConfigProps>;
-  count?: number;
 };
 
-const EMPTY_DIRTY_RADIO_SIGNAL = {
-  value: [] as readonly string[],
-  peek: () => [] as readonly string[],
-  subscribe: () => () => {},
-} as const;
+/** Device configuration subsections, in the order of Android's deviceConfigRoutes. */
+export const DEVICE_TABS: DeviceTab[] = [
+  {
+    key: "device",
+    labelKey: "page.tabDevice",
+    descriptionKey: "sections.deviceRoleDescription",
+    element: Device,
+  },
+  {
+    key: "position",
+    labelKey: "page.tabPosition",
+    descriptionKey: "sections.positionDescription",
+    element: Position,
+  },
+  {
+    key: "power",
+    labelKey: "page.tabPower",
+    descriptionKey: "sections.powerDescription",
+    element: Power,
+  },
+  {
+    key: "network",
+    labelKey: "page.tabNetwork",
+    descriptionKey: "sections.networkDescription",
+    element: Network,
+  },
+  {
+    key: "display",
+    labelKey: "page.tabDisplay",
+    descriptionKey: "sections.displayDescription",
+    element: Display,
+  },
+  {
+    key: "bluetooth",
+    labelKey: "page.tabBluetooth",
+    descriptionKey: "sections.bluetoothDescription",
+    element: Bluetooth,
+  },
+];
 
-const EMPTY_OWNER_DIRTY_SIGNAL = {
-  value: false,
-  peek: () => false,
-  subscribe: () => () => {},
-} as const;
+/**
+ * Subsections this hardware supports: Network needs Wi-Fi or Ethernet,
+ * Bluetooth needs Bluetooth. Until metadata arrives every one shows, as on
+ * Android.
+ */
+export function visibleDeviceTabs(
+  metadata: Protobuf.Mesh.DeviceMetadata | undefined,
+): DeviceTab[] {
+  return DEVICE_TABS.filter((tab) => {
+    if (!metadata) return true;
+    if (tab.key === "network") return metadata.hasWifi || metadata.hasEthernet;
+    if (tab.key === "bluetooth") return metadata.hasBluetooth;
+    return true;
+  });
+}
 
+/** The subsection `?tab=` opens, other than the Device form itself. */
+export function useDeviceSubsection(): DeviceTab | undefined {
+  const tab = useSettingsTab();
+  const { metadata } = useDeviceCapabilities();
+  return visibleDeviceTabs(metadata).find(
+    (candidate) => candidate.key === tab && candidate.key !== "device",
+  );
+}
+
+/**
+ * Device configuration. Without `?tab=` it shows the Device form and a card
+ * that opens each other subsection; with one it shows that subsection.
+ */
 export const DeviceConfig = ({ onFormInit }: ConfigProps) => {
   const editor = useConfigEditor();
-  const dirtyRadio = useSignal(
-    editor?.dirtyRadioSections ?? EMPTY_DIRTY_RADIO_SIGNAL,
-  );
-  const isOwnerDirty = useSignal(
-    editor?.isOwnerDirty ?? EMPTY_OWNER_DIRTY_SIGNAL,
-  );
+  const dirtyRadio = useSignal(editor?.dirtyRadioSections ?? NO_DIRTY_SECTIONS);
+  const staged = useSignal(editor?.stagedAdminMessages ?? NO_STAGED);
+  const { metadata } = useDeviceCapabilities();
+  const subsection = useDeviceSubsection();
+  const navigate = useNavigate();
   const { t } = useTranslation("config");
-  const tabs: TabItem[] = useMemo(
-    () => [
-      {
-        case: "user",
-        label: t("page.tabUser"),
-        element: User,
-      },
-      {
-        case: "device",
-        label: t("page.tabDevice"),
-        element: Device,
-      },
-      {
-        case: "position",
-        label: t("page.tabPosition"),
-        element: Position,
-      },
-      {
-        case: "power",
-        label: t("page.tabPower"),
-        element: Power,
-      },
-      {
-        case: "network",
-        label: t("page.tabNetwork"),
-        element: Network,
-      },
-      {
-        case: "display",
-        label: t("page.tabDisplay"),
-        element: Display,
-      },
-    ],
-    [t],
-  );
 
-  const flags = useMemo(
-    () =>
-      new Map(
-        tabs.map((tab) => [
-          tab.case,
-          tab.case === "user"
-            ? isOwnerDirty
-            : dirtyRadio.includes(tab.case as ValidConfigType),
-        ]),
-      ),
-    [tabs, dirtyRadio, isOwnerDirty],
+  if (subsection) {
+    const Subsection = subsection.element;
+    return <Subsection onFormInit={onFormInit} />;
+  }
+
+  const dirty = dirtyDeviceTabs(dirtyRadio, staged.keys());
+  const others = visibleDeviceTabs(metadata).filter(
+    (tab) => tab.key !== "device",
   );
 
   return (
-    <Tabs defaultValue={t("page.tabUser")}>
-      <TabsList className="w-full dark:bg-slate-700">
-        {tabs.map((tab) => (
-          <TabsTrigger
-            key={tab.label}
-            value={tab.label}
-            className="dark:text-white relative"
-          >
-            {tab.label}
-            {flags.get(tab.case) && (
-              <span className="absolute -top-0.5 -right-0.5 z-50 flex size-3">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-500 opacity-25" />
-                <span className="relative inline-flex size-3 rounded-full bg-sky-500" />
-              </span>
-            )}
-          </TabsTrigger>
+    <div className="flex flex-col gap-5">
+      <Device onFormInit={onFormInit} />
+      <SettingsCard
+        title={t("settingsLayout.otherDeviceSettings")}
+        note={t("settingsLayout.sameLayout")}
+      >
+        {others.map((tab) => (
+          <SettingRow
+            key={tab.key}
+            kind="button"
+            label={t(tab.labelKey)}
+            help={t(tab.descriptionKey)}
+            dirty={dirty.has(tab.key)}
+            actionLabel={t("settingsLayout.open")}
+            onAction={() =>
+              void navigate({
+                to: "/settings/device",
+                search: { tab: tab.key },
+              })
+            }
+          />
         ))}
-      </TabsList>
-      {tabs.map((tab) => (
-        <TabsContent key={tab.label} value={tab.label}>
-          <Suspense fallback={<Spinner size="lg" className="my-5" />}>
-            <tab.element onFormInit={onFormInit} />
-          </Suspense>
-        </TabsContent>
-      ))}
-    </Tabs>
+      </SettingsCard>
+    </div>
   );
 };

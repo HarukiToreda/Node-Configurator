@@ -1,4 +1,4 @@
-import { NodeMarker } from "@components/PageComponents/Map/Markers/NodeMarker.tsx";
+import { WaypointMarker } from "@components/PageComponents/Map/Markers/WaypointMarker.tsx";
 import type { PopupState } from "@components/PageComponents/Map/Popups/PopupWrapper.tsx";
 import { PopupWrapper } from "@components/PageComponents/Map/Popups/PopupWrapper.tsx";
 import { WaypointDetail } from "@components/PageComponents/Map/Popups/WaypointDetail.tsx";
@@ -9,7 +9,7 @@ import {
 import { useMapFitting } from "@core/hooks/useMapFitting";
 import { useDevice, type WaypointWithMetadata } from "@core/stores";
 import { toLngLat } from "@core/utils/geo.ts";
-import type { Protobuf } from "@meshtastic/sdk";
+import type { Protobuf } from "@core/protobuf.ts";
 import { circle } from "@turf/turf";
 import type { Feature, FeatureCollection, Polygon } from "geojson";
 import { useCallback, useId, useMemo } from "react";
@@ -110,7 +110,7 @@ export const WaypointLayer = ({
       popupState?.type !== "waypoint"
         ? undefined
         : (displayedWaypoints.find(
-            (waypoint) => waypoint.id === popupState.waypointId,
+            (waypoint) => waypoint.id === popupState.waypoint.id,
           ) ?? undefined),
     [displayedWaypoints, popupState],
   );
@@ -133,14 +133,13 @@ export const WaypointLayer = ({
   const onMarkerClick = useCallback(
     (waypoint: WaypointWithMetadata, e: { originalEvent: MouseEvent }) => {
       e.originalEvent?.stopPropagation();
-      setPopupState({ type: "waypoint", waypointId: waypoint.id });
+      setPopupState({ type: "waypoint", waypoint });
       if (waypoint.longitudeI && waypoint.latitudeI) {
         focusLngLat(
           toLngLat({
             longitudeI: waypoint.longitudeI,
             latitudeI: waypoint.latitudeI,
           }),
-          { offsetY: 180 },
         );
       }
     },
@@ -231,17 +230,13 @@ export const WaypointLayer = ({
     });
 
     rendered.push(
-      <NodeMarker
+      <WaypointMarker
         key={`waypoint-${waypoint.id}`}
         id={waypoint.id}
         lng={lng}
         lat={lat}
-        label={getWaypointIcon(waypoint)}
-        longLabel={getWaypointName(waypoint)}
-        tooltipLabel={getWaypointName(waypoint)}
-        avatarClassName="bg-amber-400 border-amber-500 text-slate-900"
-        markerVariant="text"
-        markerShape="triangle"
+        icon={getWaypointIcon(waypoint)}
+        name={getWaypointName(waypoint)}
         onClick={(_, e) => onMarkerClick(waypoint, e)}
       />,
     );

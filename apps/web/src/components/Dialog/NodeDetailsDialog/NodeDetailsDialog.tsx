@@ -1,4 +1,6 @@
+import { NodeTelemetry } from "@components/Dialog/NodeDetailsDialog/NodeTelemetry.tsx";
 import { DeviceImage } from "@components/generic/DeviceImage.tsx";
+import { NodeTrustIndicators } from "@components/generic/NodeTrustIndicators.tsx";
 import { TimeAgo } from "@components/generic/TimeAgo.tsx";
 import { Uptime } from "@components/generic/Uptime.tsx";
 import {
@@ -28,13 +30,13 @@ import { useFavoriteNode } from "@core/hooks/useFavoriteNode.ts";
 import { useIgnoreNode } from "@core/hooks/useIgnoreNode.ts";
 import { toast } from "@core/hooks/useToast.ts";
 import { useNodeAsProto } from "@core/hooks/useNodesAsProto.ts";
+import { useActiveClient } from "@core/kmp/hooks";
 import { useAppStore, useDevice } from "@core/stores";
 import { cn } from "@core/utils/cn.ts";
-import { Protobuf } from "@meshtastic/sdk";
+import { Protobuf } from "@core/protobuf.ts";
 import { numberToHexUnpadded } from "@noble/curves/utils.js";
 import { useNavigate } from "@tanstack/react-router";
-import { base16 } from "rfc4648";
-import { fromByteArray } from "base64-js";
+import { base64Encode } from "@bufbuild/protobuf/wire";
 import {
   BellIcon,
   BellOffIcon,
@@ -58,18 +60,14 @@ export const NodeDetailsDialog = ({
   onOpenChange,
 }: NodeDetailsDialogProps) => {
   const { t } = useTranslation("dialog");
-  const { setDialogOpen, connection } = useDevice();
+  const { setDialogOpen } = useDevice();
+  const connection = useActiveClient();
   const navigate = useNavigate();
   const { setNodeNumToBeRemoved, nodeNumDetails } = useAppStore();
   const { updateFavorite } = useFavoriteNode();
   const { updateIgnored } = useIgnoreNode();
 
   const node = useNodeAsProto(nodeNumDetails);
-  const macAddress =
-    base16
-      .stringify(node?.user?.macaddr ?? [])
-      .match(/.{1,2}/g)
-      ?.join(":") ?? t("unknown.longName");
 
   const [isFavoriteState, setIsFavoriteState] = useState<boolean>(
     node?.isFavorite ?? false,
@@ -176,12 +174,6 @@ export const NodeDetailsDialog = ({
 
   const deviceMetricsMap = [
     {
-      key: "snr",
-      label: t("nodeDetails.snr"),
-      value: node.snr,
-      format: (val: number) => `${val.toFixed(1)} dB`,
-    },
-    {
       key: "airUtilTx",
       label: t("nodeDetails.airTxUtilization"),
       value: node.deviceMetrics?.airUtilTx,
@@ -212,7 +204,7 @@ export const NodeDetailsDialog = ({
   ];
 
   const sectionClassName =
-    "text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 p-4 rounded-lg mt-3";
+    "text-primary bg-inset border border-subtle p-4 rounded-card mt-3";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -226,6 +218,11 @@ export const NodeDetailsDialog = ({
                 node.user?.shortName ?? t("unknown.shortName")
               })`,
             })}
+            <NodeTrustIndicators
+              node={node}
+              size={16}
+              className="ml-2 align-middle"
+            />
           </DialogTitle>
         </DialogHeader>
         <DialogFooter>
@@ -247,10 +244,18 @@ export const NodeDetailsDialog = ({
                 <WaypointsIcon className="mr-2" />
                 {t("nodeDetails.traceRoute")}
               </Button>
-              <Button className="mr-1" onClick={handleToggleFavorite}>
+              <Button
+                className="mr-1"
+                onClick={handleToggleFavorite}
+                aria-label={
+                  isFavoriteState
+                    ? t("details.removeFavorite", { ns: "nodes" })
+                    : t("details.addFavorite", { ns: "nodes" })
+                }
+              >
                 <StarIcon
                   className={cn(
-                    isFavoriteState ? " fill-yellow-400 stroke-yellow-400" : "",
+                    isFavoriteState ? "fill-dirty stroke-dirty" : "",
                   )}
                 />
               </Button>
@@ -271,21 +276,26 @@ export const NodeDetailsDialog = ({
                   <TooltipTrigger asChild>
                     <Button
                       className={cn(
-                        "flex justify-end mr-1 text-white",
+                        "flex justify-end mr-1",
                         isIgnoredState
-                          ? "bg-red-500 dark:bg-red-500 hover:bg-red-600 hover:dark:bg-red-600 text-white dark:text-white"
+                          ? "border border-danger bg-danger text-on-danger hover:border-danger-strong hover:opacity-100"
                           : "",
                       )}
+                      aria-label={
+                        isIgnoredState
+                          ? t("nodeDetails.unignoreNode")
+                          : t("nodeDetails.ignoreNode")
+                      }
                       onClick={handleToggleIgnored}
                     >
                       {isIgnoredState ? <BellIcon /> : <BellOffIcon />}
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent className="bg-slate-800 dark:bg-slate-600 text-white px-4 py-1 rounded text-xs">
+                  <TooltipContent>
                     {isIgnoredState
                       ? t("nodeDetails.unignoreNode")
                       : t("nodeDetails.ignoreNode")}
-                    <TooltipArrow className="fill-slate-800 dark:fill-slate-600" />
+                    <TooltipArrow className="fill-[var(--mt-bg-raised)]" />
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -296,14 +306,15 @@ export const NodeDetailsDialog = ({
                     <Button
                       variant="destructive"
                       className="flex justify-end"
+                      aria-label={t("nodeDetails.removeNode")}
                       onClick={handleNodeRemove}
                     >
                       <TrashIcon />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent className="bg-slate-800 dark:bg-slate-600 text-white px-4 py-1 rounded text-xs">
+                  <TooltipContent>
                     {t("nodeDetails.removeNode")}
-                    <TooltipArrow className="fill-slate-800 dark:fill-slate-600" />
+                    <TooltipArrow className="fill-[var(--mt-bg-raised)]" />
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -313,7 +324,7 @@ export const NodeDetailsDialog = ({
 
             <div className="flex flex-col flex-wrap space-x-1 space-y-1">
               <div className="flex flex-row space-x-2">
-                <div className="w-full bg-slate-100 text-slate-900 dark:text-slate-100 dark:bg-slate-800 p-3  rounded-lg">
+                <div className="w-full bg-inset text-primary border border-subtle p-3 rounded-card">
                   <p className="text-lg font-semibold">
                     {t("nodeDetails.details")}
                   </p>
@@ -357,10 +368,12 @@ export const NodeDetailsDialog = ({
                           ).replace(/_/g, " ")}
                         </td>
                       </tr>
-                      <tr>
-                        <td>{t("nodeDetails.macAddress")}</td>
-                        <td>{macAddress}</td>
-                      </tr>
+                      {node.status && (
+                        <tr>
+                          <td>{t("nodeDetails.statusMessage")}</td>
+                          <td className="break-words">{node.status}</td>
+                        </tr>
+                      )}
                       <tr>
                         <td>{t("nodeDetails.messageable")}</td>
                         <td>
@@ -371,7 +384,7 @@ export const NodeDetailsDialog = ({
                   </table>
                 </div>
                 <DeviceImage
-                  className="w-40 p-2 rounded-lg border-4 border-slate-200 dark:border-slate-800"
+                  className="w-40 p-2 rounded-card border border-subtle bg-inset"
                   deviceType={
                     Protobuf.Mesh.HardwareModel[node.user?.hwModel ?? 0] ??
                     "UNKNOWN"
@@ -390,10 +403,10 @@ export const NodeDetailsDialog = ({
                     <tr>
                       <td className="pr-2">{t("nodeDetails.publicKey")}</td>
                       <td>
-                        <pre className="text-xs pt-0.5">
+                        <pre className="text-meta pt-0.5">
                           {node.user?.publicKey &&
                           node.user?.publicKey.length > 0
-                            ? fromByteArray(node.user.publicKey)
+                            ? base64Encode(node.user.publicKey)
                             : t("unknown.longName")}
                         </pre>
                       </td>
@@ -406,6 +419,12 @@ export const NodeDetailsDialog = ({
                           : t("nodeDetails.KeyManuallyVerifiedFalse")}
                       </td>
                     </tr>
+                    {node.hasXeddsaSigned && (
+                      <tr>
+                        <td></td>
+                        <td>{t("nodeDetails.signedTrue")}</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -423,7 +442,7 @@ export const NodeDetailsDialog = ({
                           <td>{t("locationResponse.coordinates")}</td>
                           <td>
                             <a
-                              className="text-blue-500 dark:text-blue-400"
+                              className="text-accent underline-offset-4 hover:text-accent-hover hover:underline"
                               href={`https://www.openstreetmap.org/?mlat=${
                                 node.position.latitudeI / 1e7
                               }&mlon=${node.position.longitudeI / 1e7}&layers=N`}
@@ -462,7 +481,7 @@ export const NodeDetailsDialog = ({
 
               {node.deviceMetrics && (
                 <div className={sectionClassName}>
-                  <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                  <p className="text-lg font-semibold text-primary">
                     {t("nodeDetails.deviceMetrics")}
                   </p>
                   <table className="table-fixed w-full">
@@ -475,7 +494,7 @@ export const NodeDetailsDialog = ({
                             <td>{metric.format(metric?.value ?? 0)}</td>
                           </tr>
                         ))}
-                      {node.deviceMetrics.uptimeSeconds !== undefined && (
+                      {node.deviceMetrics.uptimeSeconds && (
                         <tr>
                           <td>{t("nodeDetails.uptime")}</td>
                           <td>
@@ -489,18 +508,20 @@ export const NodeDetailsDialog = ({
                   </table>
                 </div>
               )}
+
+              <NodeTelemetry nodeNum={node.num} className={sectionClassName} />
             </div>
 
-            <div className="text-slate-900 dark:text-slate-100 w-full max-w-[464px] bg-slate-100 dark:bg-slate-800 rounded-lg mt-3">
+            <div className="text-primary w-full max-w-[464px] bg-inset border border-subtle rounded-card mt-3">
               <Accordion className="AccordionRoot" type="single" collapsible>
                 <AccordionItem className="AccordionItem" value="item-1">
                   <AccordionTrigger>
-                    <p className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                    <p className="text-lg font-semibold text-primary">
                       {t("nodeDetails.allRawMetrics")}
                     </p>
                   </AccordionTrigger>
                   <AccordionContent className="overflow-x-scroll">
-                    <pre className="text-xs w-full">
+                    <pre className="text-meta w-full">
                       {JSON.stringify(node, null, 2)}
                     </pre>
                   </AccordionContent>

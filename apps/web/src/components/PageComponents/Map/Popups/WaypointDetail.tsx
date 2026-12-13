@@ -15,7 +15,7 @@ import {
   toLngLat,
 } from "@core/utils/geo";
 import { useDevice } from "@core/stores";
-import { Protobuf } from "@meshtastic/sdk";
+import { Protobuf } from "@core/protobuf.ts";
 import {
   ClockFadingIcon,
   ClockPlusIcon,

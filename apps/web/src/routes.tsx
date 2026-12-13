@@ -1,22 +1,29 @@
+import SerialLogsPage from "@pages/SerialLogs.tsx";
+import WaypointsPage from "@pages/Waypoints.tsx";
+import SplitViewPage from "@pages/SplitView.tsx";
 import { DialogManager } from "@components/Dialog/DialogManager.tsx";
-import { useAppStore, useDeviceStore } from "@core/stores";
-import { Connections } from "@pages/Connections/index.tsx";
+import type { TabBarStaticData } from "@components/Shell/navItems.ts";
+import { useAppStore } from "@core/stores";
 import MapPage from "@pages/Map/index.tsx";
 import MessagesPage from "@pages/Messages.tsx";
 import NodesPage from "@pages/Nodes/index.tsx";
-import SerialLogsPage from "@pages/SerialLogs.tsx";
-import SplitViewPage from "@pages/SplitView.tsx";
 import ConfigPage from "@pages/Settings/index.tsx";
-import WaypointsPage from "@pages/Waypoints.tsx";
+import { settingsSearchSchema } from "@pages/Settings/sectionProps.ts";
+import WelcomePage from "@pages/Welcome/index.tsx";
 import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
   redirect,
+  retainSearchParams,
 } from "@tanstack/react-router";
 import type { useTranslation } from "react-i18next";
 import { z } from "zod/v4";
 import { App } from "./App.tsx";
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption extends TabBarStaticData {}
+}
 
 interface AppContext {
   stores: {
@@ -29,30 +36,12 @@ export const rootRoute = createRootRouteWithContext<AppContext>()({
   component: () => <App />,
 });
 
-/**
- * Guard for routes that assume a live, configured device. A full page
- * refresh drops the in-memory serial connection and never re-establishes it
- * automatically (Web Serial requires a fresh `open()` call), so on cold load
- * there is never a matching device yet. Without this, the router happily
- * matches e.g. `/settings/radio` and leaves the URL there while `App`
- * silently swaps in the Connections screen underneath — this instead sends
- * the user to `/connections` for real, so the URL and UI agree.
- */
-function requireConnectedDevice(): void {
-  const { selectedDeviceId } = useAppStore.getState();
-  const device = useDeviceStore.getState().getDevice(selectedDeviceId);
-  if (!device) {
-    throw redirect({ to: "/connections", replace: true });
-  }
-}
-
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: Connections,
   loader: () => {
-    // Redirect to the broadcast messages page on initial load
-    return redirect({ to: "/messages/broadcast/0", replace: true });
+    // Messages is the home screen; with nothing selected it shows the Chats list.
+    return redirect({ to: "/messages", replace: true });
   },
 });
 
@@ -60,41 +49,49 @@ const messagesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/messages",
   component: MessagesPage,
-  beforeLoad: ({ params }) => {
-    requireConnectedDevice();
+});
 
-    const DEFAULT_CHANNEL = 0;
-
-    if (Object.values(params).length === 0) {
-      throw redirect({
-        to: `/messages/broadcast/${DEFAULT_CHANNEL}`,
-        replace: true,
-      });
-    }
-  },
+const conversationParamsSchema = z.object({
+  type: z.enum(["direct", "broadcast"]),
+  chatId: z.coerce.number().int().min(0).max(4294967294), // max is 0xffffffff - 1
 });
 
 export const messagesWithParamsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/messages/$type/$chatId",
   component: MessagesPage,
-  beforeLoad: requireConnectedDevice,
-  parseParams: (params) => ({
-    type: z
-      .enum(["direct", "broadcast"])
-      .refine((val) => val === "direct" || val === "broadcast", {
-        message: 'Type must be "direct" or "broadcast".',
-      })
-      .parse(params.type),
-    chatId: z.coerce.number().int().min(0).max(4294967294).parse(params.chatId), // max is 0xffffffff - 1
-  }),
+  // A conversation is a full screen on mobile, so the tab bar steps aside.
+  staticData: { hideTabBar: true },
+  // A malformed link goes to the Chats list rather than the crash screen.
+  parseParams: (params) => {
+    const parsed = conversationParamsSchema.safeParse(params);
+    if (!parsed.success) {
+      throw redirect({ to: "/messages", replace: true });
+    }
+    return parsed.data;
+  },
+});
+
+const logsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/logs",
+  component: SerialLogsPage,
+});
+const waypointsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/waypoints",
+  component: WaypointsPage,
+});
+const splitRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/split",
+  component: SplitViewPage,
 });
 
 const mapRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/map",
   component: MapPage,
-  beforeLoad: requireConnectedDevice,
 });
 
 const coordParamsSchema = z.object({
@@ -123,8 +120,13 @@ export const mapWithParamsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/map/$long/$lat/$zoom",
   component: MapPage,
-  beforeLoad: requireConnectedDevice,
-  parseParams: (raw) => coordParamsSchema.parse(raw),
+  parseParams: (raw) => {
+    const parsed = coordParamsSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw redirect({ to: "/map", replace: true });
+    }
+    return parsed.data;
+  },
   // // This controls how params are serialized when you navigate/link
   // stringifyParams: (p) => ({
   //   long: String(p.long),
@@ -133,97 +135,139 @@ export const mapWithParamsRoute = createRoute({
   // }),
 });
 
+// Navigating between settings sections keeps `?node=`; Exit drops it.
 export const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
   component: ConfigPage,
-  beforeLoad: ({ location }) => {
-    requireConnectedDevice();
+  validateSearch: (search) => settingsSearchSchema.parse(search),
+  search: { middlewares: [retainSearchParams(["node"])] },
+});
 
-    if (location.pathname === "/settings") {
-      throw redirect({
-        to: "/settings/radio",
-        replace: true,
-      });
-    }
+const settingsTabSearchSchema = settingsSearchSchema.extend({
+  tab: z.string().optional(),
+});
+
+// A section is a full screen on mobile (back returns to the Settings
+// list), so it hides the tab bar there.
+// Generic over the literal path, so `/settings/<section>` is in the route
+// tree's types and links to it are checked.
+const settingsPage = <const P extends string>(path: P) =>
+  createRoute({
+    getParentRoute: () => settingsRoute,
+    path,
+    component: ConfigPage,
+    staticData: { hideTabBar: true },
+  });
+
+// `?tab=` opens a Device configuration subsection or a module.
+const settingsTabbedPage = <const P extends string>(path: P) =>
+  createRoute({
+    getParentRoute: () => settingsRoute,
+    path,
+    component: ConfigPage,
+    staticData: { hideTabBar: true },
+    validateSearch: (search) => settingsTabSearchSchema.parse(search),
+  });
+
+export const toolsRoute = settingsPage("tools");
+
+export const presetsRoute = settingsPage("presets");
+
+export const userRoute = settingsPage("user");
+export const loraRoute = settingsPage("lora");
+export const channelsRoute = settingsPage("channels");
+export const securityRoute = settingsPage("security");
+export const deviceRoute = settingsTabbedPage("device");
+export const moduleRoute = settingsTabbedPage("module");
+export const administrationRoute = settingsPage("administration");
+export const backupRestoreRoute = settingsPage("backup");
+export const firmwareRoute = settingsPage("firmware");
+export const cleanNodeDbRoute = settingsPage("clean-nodes");
+export const debugRoute = settingsPage("debug");
+export const appSettingsRoute = settingsPage("app");
+export const messageFilterRoute = settingsPage("message-filter");
+export const aboutRoute = settingsPage("about");
+export const helpRoute = settingsPage("help");
+
+// Radio Config used to group LoRa, Channels and Security.
+const legacyRadioRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "radio",
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/lora", replace: true });
   },
 });
 
-export const radioRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "radio",
-  component: ConfigPage,
-});
-
-export const deviceRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "device",
-  component: ConfigPage,
-});
-
-export const moduleRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "module",
-  component: ConfigPage,
+// First-run setup, also reachable any time to walk through it again. App
+// renders it full screen, outside the shell, and redirects first-time
+// visitors here once the saved connections have loaded.
+export const welcomeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/welcome",
+  component: WelcomePage,
+  staticData: { hideTabBar: true },
 });
 
 const nodesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/nodes",
   component: NodesPage,
-  beforeLoad: requireConnectedDevice,
-});
-
-const waypointsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "waypoints",
-  component: WaypointsPage,
-  beforeLoad: requireConnectedDevice,
-});
-
-const logsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/logs",
-  component: SerialLogsPage,
-  beforeLoad: requireConnectedDevice,
-});
-
-const splitRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/split",
-  component: SplitViewPage,
-  beforeLoad: requireConnectedDevice,
 });
 
 const dialogWithParamsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/dialog/$dialogId",
   component: DialogManager,
-  beforeLoad: requireConnectedDevice,
 });
 
+// Old bookmarks: the Connections screen is now a drawer over the app.
 const connectionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/connections",
-  component: Connections,
+  beforeLoad: () => {
+    useAppStore.getState().openConnections();
+    throw redirect({ to: "/", replace: true });
+  },
 });
 
 export const routeTree = rootRoute.addChildren([
   indexRoute,
   messagesRoute,
   messagesWithParamsRoute,
+  logsRoute,
+  waypointsRoute,
+  splitRoute,
   mapRoute,
   mapWithParamsRoute,
-  settingsRoute.addChildren([radioRoute, deviceRoute, moduleRoute]),
+  settingsRoute.addChildren([
+    toolsRoute,
+    presetsRoute,
+    userRoute,
+    loraRoute,
+    channelsRoute,
+    securityRoute,
+    deviceRoute,
+    moduleRoute,
+    administrationRoute,
+    backupRestoreRoute,
+    firmwareRoute,
+    cleanNodeDbRoute,
+    debugRoute,
+    appSettingsRoute,
+    messageFilterRoute,
+    aboutRoute,
+    helpRoute,
+    legacyRadioRoute,
+  ]),
   nodesRoute,
-  waypointsRoute,
-  logsRoute,
-  splitRoute,
+  welcomeRoute,
   dialogWithParamsRoute,
   connectionsRoute,
 ]);
 
 const router = createRouter({
+  basepath: import.meta.env.BASE_URL,
   routeTree,
   context: {
     stores: {

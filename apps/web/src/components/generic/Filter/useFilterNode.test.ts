@@ -1,5 +1,5 @@
 import { useFilterNode } from "@components/generic/Filter/useFilterNode.ts";
-import { Protobuf } from "@meshtastic/sdk";
+import { Protobuf } from "@core/protobuf.ts";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -16,6 +16,8 @@ function createMockNode(): Protobuf.Mesh.NodeInfo {
     isMuted: false,
     hopsAway: 2,
     isKeyManuallyVerified: false,
+    hasXeddsaSigned: false,
+    heardOnCurrentLora: false,
     user: {
       $typeName: "meshtastic.User",
       id: "!12345678",

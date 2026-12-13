@@ -3,167 +3,194 @@ import { Audio } from "@components/PageComponents/ModuleConfig/Audio.tsx";
 import { CannedMessage } from "@components/PageComponents/ModuleConfig/CannedMessage.tsx";
 import { DetectionSensor } from "@components/PageComponents/ModuleConfig/DetectionSensor.tsx";
 import { ExternalNotification } from "@components/PageComponents/ModuleConfig/ExternalNotification.tsx";
+import { MeshBeacon } from "@components/PageComponents/ModuleConfig/MeshBeacon.tsx";
 import { MQTT } from "@components/PageComponents/ModuleConfig/MQTT.tsx";
 import { NeighborInfo } from "@components/PageComponents/ModuleConfig/NeighborInfo.tsx";
 import { Paxcounter } from "@components/PageComponents/ModuleConfig/Paxcounter.tsx";
 import { RangeTest } from "@components/PageComponents/ModuleConfig/RangeTest.tsx";
 import { RemoteHardware } from "@components/PageComponents/ModuleConfig/RemoteHardware.tsx";
 import { Serial } from "@components/PageComponents/ModuleConfig/Serial.tsx";
-import { StatusMessage } from "@components/PageComponents/ModuleConfig/StatusMessage.tsx";
 import { StoreForward } from "@components/PageComponents/ModuleConfig/StoreForward.tsx";
 import { Tak } from "@components/PageComponents/ModuleConfig/Tak.tsx";
 import { Telemetry } from "@components/PageComponents/ModuleConfig/Telemetry.tsx";
-import { TrafficManagement } from "@components/PageComponents/ModuleConfig/TrafficManagement.tsx";
-import { Spinner } from "@components/UI/Spinner.tsx";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@components/UI/Tabs.tsx";
-import type { ValidModuleConfigType } from "@core/stores";
-import { useConfigEditor, useSignal } from "@meshtastic/sdk-react";
-import { type ComponentType, Suspense, useMemo } from "react";
-import type { UseFormReturn } from "react-hook-form";
+import { SettingsCard } from "@components/Settings/SettingsCard.tsx";
+import { SettingRow } from "@components/UI/SettingRow.tsx";
+import { useDeviceCapabilities } from "@core/hooks/useDeviceCapabilities.ts";
+import type {
+  ConfigEditor,
+  ModuleConfigSection,
+  RadioConfig,
+} from "@core/kmp/configEditor.ts";
+import { useConfigEditor, useSignal } from "@core/kmp/hooks";
+import { constantSignal } from "@core/kmp/signals.ts";
+import { Protobuf } from "@core/protobuf.ts";
+import { dirtyModuleTabs } from "@core/settings/dirty.ts";
+import { moduleState } from "@core/settings/moduleState.ts";
+import { useRemoteSettings } from "@core/settings/remoteContext.ts";
+import { REMOTE_HIDDEN_MODULES } from "@core/settings/registry.ts";
+import { useDevice } from "@core/stores";
+import { isModuleExcluded } from "@core/utils/excludedModules.ts";
+import { useNavigate } from "@tanstack/react-router";
+import { type ComponentType, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { type ConfigProps, useSettingsTab } from "./sectionProps.ts";
 
-interface ConfigProps {
-  onFormInit: <T extends object>(methods: UseFormReturn<T>) => void;
-}
+const NO_DIRTY_SECTIONS = constantSignal<readonly string[]>([]);
+const NO_STAGED = constantSignal<ReadonlyMap<string, unknown>>(new Map());
+type ModuleConfigValues = ConfigEditor["modules"]["value"];
 
-type TabItem = {
-  case: ValidModuleConfigType;
-  label: string;
+const NO_RADIO = constantSignal<RadioConfig>({});
+const NO_MODULES = constantSignal<ModuleConfigValues>({});
+
+export type ModuleTab = {
+  key: ModuleConfigSection;
+  labelKey: string;
   element: ComponentType<ConfigProps>;
-  count?: number;
 };
 
-const EMPTY_DIRTY_MODULE_SIGNAL = {
-  value: [] as readonly string[],
-  peek: () => [] as readonly string[],
-  subscribe: () => () => {},
-} as const;
+/**
+ * Module configuration, in the order of Android's ModuleRoute. Status
+ * Message is not a tab: like Android, its one field lives on the User page.
+ */
+export const MODULE_TABS: ModuleTab[] = [
+  { key: "mqtt", labelKey: "page.tabMqtt", element: MQTT },
+  { key: "serial", labelKey: "page.tabSerial", element: Serial },
+  {
+    key: "externalNotification",
+    labelKey: "page.tabExternalNotification",
+    element: ExternalNotification,
+  },
+  {
+    key: "storeForward",
+    labelKey: "page.tabStoreAndForward",
+    element: StoreForward,
+  },
+  { key: "rangeTest", labelKey: "page.tabRangeTest", element: RangeTest },
+  { key: "telemetry", labelKey: "page.tabTelemetry", element: Telemetry },
+  {
+    key: "cannedMessage",
+    labelKey: "page.tabCannedMessage",
+    element: CannedMessage,
+  },
+  { key: "audio", labelKey: "page.tabAudio", element: Audio },
+  {
+    key: "remoteHardware",
+    labelKey: "page.tabRemoteHardware",
+    element: RemoteHardware,
+  },
+  {
+    key: "neighborInfo",
+    labelKey: "page.tabNeighborInfo",
+    element: NeighborInfo,
+  },
+  {
+    key: "ambientLighting",
+    labelKey: "page.tabAmbientLighting",
+    element: AmbientLighting,
+  },
+  {
+    key: "detectionSensor",
+    labelKey: "page.tabDetectionSensor",
+    element: DetectionSensor,
+  },
+  { key: "paxcounter", labelKey: "page.tabPaxcounter", element: Paxcounter },
+  { key: "tak", labelKey: "page.tabTak", element: Tak },
+  { key: "meshBeacon", labelKey: "page.tabMeshBeacon", element: MeshBeacon },
+];
 
+const TAK_ROLES: Protobuf.Config.Config_DeviceConfig_Role[] = [
+  Protobuf.Config.Config_DeviceConfig_Role.TAK,
+  Protobuf.Config.Config_DeviceConfig_Role.TAK_TRACKER,
+];
+
+/** Modules this node offers, in list order. */
+export function useVisibleModules(): ModuleTab[] {
+  const editor = useConfigEditor();
+  const radio = useSignal(editor?.radio ?? NO_RADIO);
+  const { getEffectiveConfig } = useDevice();
+  const { excludedModules, supportsFirmware28 } = useDeviceCapabilities();
+  const remote = useRemoteSettings() !== undefined;
+
+  // Staged role first, so TAK appears as soon as the role is set.
+  const role = (radio.device ?? getEffectiveConfig("device"))?.role;
+  // Like Android, TAK needs firmware 2.8 and a TAK role.
+  const showTak =
+    supportsFirmware28 && role !== undefined && TAK_ROLES.includes(role);
+
+  // Hide the modules this firmware build was compiled without.
+  return useMemo(
+    () =>
+      MODULE_TABS.filter(
+        (tab) =>
+          !isModuleExcluded(excludedModules, tab.key) &&
+          (tab.key !== "tak" || showTak) &&
+          !(remote && REMOTE_HIDDEN_MODULES.has(tab.key)),
+      ),
+    [excludedModules, showTak, remote],
+  );
+}
+
+/** The module `?tab=` opens, if this node offers it. */
+export function useModuleSubsection(): ModuleTab | undefined {
+  const tab = useSettingsTab();
+  const modules = useVisibleModules();
+  return modules.find((candidate) => candidate.key === tab);
+}
+
+/**
+ * Module configuration: a list of the node's modules with their on/off
+ * state; `?tab=<module>` opens that module's settings.
+ */
 export const ModuleConfig = ({ onFormInit }: ConfigProps) => {
   const editor = useConfigEditor();
   const dirtyModule = useSignal(
-    editor?.dirtyModuleSections ?? EMPTY_DIRTY_MODULE_SIGNAL,
+    editor?.dirtyModuleSections ?? NO_DIRTY_SECTIONS,
   );
+  const staged = useSignal(editor?.stagedAdminMessages ?? NO_STAGED);
+  const working = useSignal(editor?.modules ?? NO_MODULES);
+  const { moduleConfig } = useDevice();
+  const modules = useVisibleModules();
+  const subsection = useModuleSubsection();
+  const navigate = useNavigate();
   const { t } = useTranslation("moduleConfig");
-  const tabs: TabItem[] = useMemo(
-    () => [
-      {
-        case: "mqtt",
-        label: t("page.tabMqtt"),
-        element: MQTT,
-      },
-      {
-        case: "serial",
-        label: t("page.tabSerial"),
-        element: Serial,
-      },
-      {
-        case: "externalNotification",
-        label: t("page.tabExternalNotification"),
-        element: ExternalNotification,
-      },
-      {
-        case: "storeForward",
-        label: t("page.tabStoreAndForward"),
-        element: StoreForward,
-      },
-      {
-        case: "rangeTest",
-        label: t("page.tabRangeTest"),
-        element: RangeTest,
-      },
-      {
-        case: "telemetry",
-        label: t("page.tabTelemetry"),
-        element: Telemetry,
-      },
-      {
-        case: "cannedMessage",
-        label: t("page.tabCannedMessage"),
-        element: CannedMessage,
-      },
-      {
-        case: "audio",
-        label: t("page.tabAudio"),
-        element: Audio,
-      },
-      {
-        case: "neighborInfo",
-        label: t("page.tabNeighborInfo"),
-        element: NeighborInfo,
-      },
-      {
-        case: "ambientLighting",
-        label: t("page.tabAmbientLighting"),
-        element: AmbientLighting,
-      },
-      {
-        case: "detectionSensor",
-        label: t("page.tabDetectionSensor"),
-        element: DetectionSensor,
-      },
-      {
-        case: "paxcounter",
-        label: t("page.tabPaxcounter"),
-        element: Paxcounter,
-      },
-      {
-        case: "remoteHardware",
-        label: t("page.tabRemoteHardware"),
-        element: RemoteHardware,
-      },
-      {
-        case: "trafficManagement",
-        label: t("page.tabTrafficManagement"),
-        element: TrafficManagement,
-      },
-      {
-        case: "statusmessage",
-        label: t("page.tabStatusMessage"),
-        element: StatusMessage,
-      },
-      { case: "tak", label: t("page.tabTak"), element: Tak },
-    ],
-    [t],
-  );
 
-  const flags = useMemo(
-    () =>
-      new Map(tabs.map((tab) => [tab.case, dirtyModule.includes(tab.case)])),
-    [tabs, dirtyModule],
-  );
+  if (subsection) {
+    const Module = subsection.element;
+    return <Module onFormInit={onFormInit} />;
+  }
+
+  const dirty = dirtyModuleTabs(dirtyModule, staged.keys());
+  // The working copy holds edits; the device store fills in modules the
+  // editor hasn't loaded yet.
+  const current: ModuleConfigValues = { ...moduleConfig, ...working };
 
   return (
-    <Tabs defaultValue={t("page.tabMqtt")}>
-      <TabsList className="w-full dark:bg-slate-800">
-        {tabs.map((tab) => (
-          <TabsTrigger
-            key={tab.label}
-            value={tab.label}
-            className="dark:text-white relative"
-          >
-            {tab.label}
-            {flags.get(tab.case) && (
-              <span className="absolute -top-0.5 -right-0.5 z-50 flex size-3">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-500 opacity-25" />
-                <span className="relative inline-flex size-3 rounded-full bg-sky-500" />
-              </span>
-            )}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      {tabs.map((tab) => (
-        <TabsContent key={tab.label} value={tab.label}>
-          <Suspense fallback={<Spinner size="lg" className="my-5" />}>
-            <tab.element onFormInit={onFormInit} />
-          </Suspense>
-        </TabsContent>
-      ))}
-    </Tabs>
+    <SettingsCard title={t("settingsLayout.modules", { ns: "config" })}>
+      {modules.map((tab) => {
+        const state = moduleState(tab.key, current);
+        const actionLabel =
+          state === "on"
+            ? t("settingsLayout.moduleOn", { ns: "config" })
+            : state === "off"
+              ? t("settingsLayout.moduleOff", { ns: "config" })
+              : t("settingsLayout.moduleConfigure", { ns: "config" });
+        return (
+          <SettingRow
+            key={tab.key}
+            kind="button"
+            label={t(tab.labelKey)}
+            help={t(`summary.${tab.key}`)}
+            dirty={dirty.has(tab.key)}
+            actionLabel={actionLabel}
+            onAction={() =>
+              void navigate({
+                to: "/settings/module",
+                search: { tab: tab.key },
+              })
+            }
+          />
+        );
+      })}
+    </SettingsCard>
   );
 };

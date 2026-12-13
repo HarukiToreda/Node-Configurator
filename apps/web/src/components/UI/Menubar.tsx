@@ -1,5 +1,5 @@
 import { cn } from "@core/utils/cn.ts";
-import * as MenubarPrimitive from "@radix-ui/react-menubar";
+import { Menubar as MenubarPrimitive } from "radix-ui";
 import { Check, ChevronRight, Circle } from "lucide-react";
 import * as React from "react";
 
@@ -204,7 +204,7 @@ const MenubarShortcut = ({
   return (
     <span
       className={cn(
-        "ml-auto text-xs tracking-widest text-slate-500",
+        "ml-auto text-meta tracking-widest text-slate-500",
         className,
       )}
       {...props}

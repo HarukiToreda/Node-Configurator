@@ -13,6 +13,11 @@ on:
       - "playwright.config.ts"
       - ".github/workflows/e2e.yml"
 
+concurrency:
+  # New push to a pull request cancels the older e2e run; manual runs stand alone.
+  group: e2e-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -22,20 +27,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install workspace deps
-        run: pnpm install --frozen-lockfile
+      - name: Set up workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 

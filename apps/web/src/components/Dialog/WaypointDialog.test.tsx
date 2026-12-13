@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
-import { Protobuf } from "@meshtastic/sdk";
+import { Protobuf } from "@core/protobuf.ts";
 import type {
   ButtonHTMLAttributes,
   ClassAttributes,
@@ -8,7 +8,6 @@ import type {
   LabelHTMLAttributes,
   ReactNode,
 } from "react";
-import * as React from "react";
 import type { JSX } from "react/jsx-runtime";
 import { describe, expect, it, vi } from "vitest";
 import { WaypointDialog } from "./WaypointDialog.tsx";

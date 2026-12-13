@@ -1,8 +1,9 @@
 import { create } from "@bufbuild/protobuf";
-import type { Node as SdkNode } from "@meshtastic/sdk";
-import { Protobuf } from "@meshtastic/sdk";
-import { useActiveClient, useSignal } from "@meshtastic/sdk-react";
+import type { Node as SdkNode } from "@core/storage/types.ts";
+import { Protobuf } from "@core/protobuf.ts";
 import { useMemo } from "react";
+import { useActiveClient, useSignal } from "@core/kmp/hooks";
+import { useRemoteSettings } from "@core/settings/remoteContext.ts";
 
 /**
  * Adapter hooks that surface SDK-managed nodes in the
@@ -43,14 +44,14 @@ function useMyNodeNumSafe(): number | undefined {
   );
 }
 
-export function useNodesAsProto(): Protobuf.Mesh.NodeInfo[] {
+export function useNodesAsProto(): NodeInfoWithStatus[] {
   const nodes = useSdkNodesSafe();
   return useMemo(() => nodes.map(toNodeInfo), [nodes]);
 }
 
 export function useNodeAsProto(
-  nodeNum: number,
-): Protobuf.Mesh.NodeInfo | undefined {
+  nodeNum: number | undefined,
+): NodeInfoWithStatus | undefined {
   const nodes = useSdkNodesSafe();
   return useMemo(() => {
     const found = nodes.find((n) => n.num === nodeNum);
@@ -61,10 +62,23 @@ export function useNodeAsProto(
 /**
  * "My node" — the node info for the locally-connected device, if its
  * NodeInfo packet has been observed yet. Returns undefined while the
- * device is still configuring or there is no active client.
+ * device is still configuring or there is no active client. Inside remote
+ * settings it is the node being managed; see {@link useLocalNodeAsProto}.
  */
-export function useMyNodeAsProto(): Protobuf.Mesh.NodeInfo | undefined {
-  const myNodeNum = useMyNodeNumSafe();
+export function useMyNodeAsProto(): NodeInfoWithStatus | undefined {
+  const localNodeNum = useMyNodeNumSafe();
+  const remoteNodeNum = useRemoteSettings()?.remote.nodeNum;
+  return useNodeByNum(remoteNodeNum ?? localNodeNum);
+}
+
+/** The locally-connected device's node info, even inside remote settings. */
+export function useLocalNodeAsProto(): NodeInfoWithStatus | undefined {
+  return useNodeByNum(useMyNodeNumSafe());
+}
+
+function useNodeByNum(
+  myNodeNum: number | undefined,
+): NodeInfoWithStatus | undefined {
   const nodes = useSdkNodesSafe();
   return useMemo(() => {
     if (myNodeNum === undefined) return undefined;
@@ -73,8 +87,16 @@ export function useMyNodeAsProto(): Protobuf.Mesh.NodeInfo | undefined {
   }, [myNodeNum, nodes]);
 }
 
-function toNodeInfo(node: SdkNode): Protobuf.Mesh.NodeInfo {
-  return create(Protobuf.Mesh.NodeInfoSchema, {
+/**
+ * The proto NodeInfo plus SDK-only fields the proto has no slot for.
+ * `status` is the node's latest status message (NODE_STATUS_APP).
+ */
+export type NodeInfoWithStatus = Protobuf.Mesh.NodeInfo & {
+  status?: string;
+};
+
+export function toNodeInfo(node: SdkNode): NodeInfoWithStatus {
+  const info: NodeInfoWithStatus = create(Protobuf.Mesh.NodeInfoSchema, {
     num: node.num,
     user: node.user,
     position: node.position,
@@ -87,5 +109,14 @@ function toNodeInfo(node: SdkNode): Protobuf.Mesh.NodeInfo {
     isFavorite: node.isFavorite,
     isIgnored: node.isIgnored,
     isKeyManuallyVerified: node.isKeyManuallyVerified ?? false,
+    isMuted: node.isMuted ?? false,
+    hasXeddsaSigned: node.hasXeddsaSigned ?? false,
+    // proto3 bools default to false, which would read as "unheard"; the SDK
+    // leaves it undefined only when it has no answer, so treat that as heard.
+    heardOnCurrentLora: node.heardOnCurrentLora ?? true,
   });
+  if (node.status) {
+    info.status = node.status;
+  }
+  return info;
 }

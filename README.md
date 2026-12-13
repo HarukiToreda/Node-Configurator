@@ -60,7 +60,9 @@ shared directly.
 ## Preset Flow
 
 1. Connect to the node with Web Serial.
-2. Open `Presets`.
-3. Load the preset you want.
+2. Open `Settings` → `Presets`.
+3. Choose a preset and check only the individual fields you want to overwrite. Nothing is selected by default.
 4. Review or adjust anything else manually.
-5. Click `Save` to push the draft to the node.
+5. Click `Save` to push all pending drafts to the node. The client reconnects and reloads the node after saving.
+
+See [PRESETS.md](PRESETS.md) for the complete overwrite inventory and [UPSTREAM_UPDATE.md](UPSTREAM_UPDATE.md) for the current upstream revision and build requirements.

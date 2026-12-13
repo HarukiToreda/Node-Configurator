@@ -37,7 +37,7 @@ import {
   toLngLat,
   toIntDegrees,
 } from "@core/utils/geo.ts";
-import { Protobuf } from "@meshtastic/sdk";
+import { Protobuf } from "@core/protobuf.ts";
 import { SearchIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -680,23 +680,26 @@ export function WaypointDialog({
       return;
     }
 
-    let localDisplayWaypoint: Partial<Protobuf.Mesh.Waypoint>;
+    let localDisplayWaypoint: Protobuf.Mesh.Waypoint;
     let waypoint: Protobuf.Mesh.Waypoint;
 
     try {
       const coordinates = toIntDegrees([longitude, latitude]);
       const boundingBox =
         resolvedGeofenceMode === "box" && hasBoundingBox
-          ? boundingBoxFromCenter(
-              [longitude, latitude],
-              geofenceWidth,
-              geofenceHeight,
+          ? create(
+              Protobuf.Mesh.BoundingBoxSchema,
+              boundingBoxFromCenter(
+                [longitude, latitude],
+                geofenceWidth,
+                geofenceHeight,
+              ),
             )
           : undefined;
       const resolvedGeofenceRadius =
         resolvedGeofenceMode === "circle" ? geofenceRadius : 0;
 
-      localDisplayWaypoint = {
+      localDisplayWaypoint = create(Protobuf.Mesh.WaypointSchema, {
         id: initialWaypoint?.id ?? createWaypointId(),
         latitudeI: coordinates.latitudeI,
         longitudeI: coordinates.longitudeI,
@@ -710,7 +713,7 @@ export function WaypointDialog({
         notifyOnEnter,
         notifyOnExit,
         notifyFavoritesOnly,
-      } satisfies Partial<Protobuf.Mesh.Waypoint>;
+      });
 
       waypoint = create(Protobuf.Mesh.WaypointSchema, {
         ...localDisplayWaypoint,

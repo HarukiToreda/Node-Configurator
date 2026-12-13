@@ -1,8 +1,21 @@
-import { create, toBinary } from "@bufbuild/protobuf";
-import { Protobuf, type Types } from "@meshtastic/sdk";
+import { create } from "@bufbuild/protobuf";
+import { Protobuf, type Types } from "@core/protobuf.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const idbMem = new Map<string, string>();
+const registry = vi.hoisted(() => ({
+  session: undefined as
+    | {
+        sendWaypoint: (...args: unknown[]) => unknown;
+        sendAdmin: (...args: unknown[]) => unknown;
+      }
+    | undefined,
+}));
+
+vi.mock("@core/kmp/registry.ts", () => ({
+  meshRegistry: { active: { peek: () => registry.session } },
+}));
+
 vi.mock("idb-keyval", () => ({
   get: vi.fn((key: string) => Promise.resolve(idbMem.get(key))),
   set: vi.fn((key: string, val: string) => {
@@ -45,12 +58,8 @@ function makeRoute(from: number, time = Date.now() / 1000) {
     data: create(Protobuf.Mesh.RouteDiscoverySchema, {}),
   } as unknown as Types.PacketMetadata<Protobuf.Mesh.RouteDiscovery>;
 }
-function makeWaypoint(
-  id: number,
-  expire?: number,
-  extra?: Partial<Protobuf.Mesh.Waypoint>,
-) {
-  return create(Protobuf.Mesh.WaypointSchema, { id, expire, ...extra });
+function makeWaypoint(id: number, expire?: number) {
+  return create(Protobuf.Mesh.WaypointSchema, { id, expire });
 }
 
 function makeAdminMessage(fields: Record<string, any>) {
@@ -184,19 +193,19 @@ describe("DeviceStore – traceroutes & waypoints retention + merge on setHardwa
 
     // Old device with myNodeNum=777 and some waypoints (one expired)
     const oldDevice = state.addDevice(1);
-    const mockSendWaypoint = vi.fn();
-    oldDevice.addConnection({ sendWaypoint: mockSendWaypoint } as any);
+    const mockSendWaypoint = vi.fn().mockResolvedValue({ ok: true });
+    registry.session = { sendWaypoint: mockSendWaypoint, sendAdmin: vi.fn() };
 
     oldDevice.setHardware(makeHardware(777));
     oldDevice.addWaypoint(
-      makeWaypoint(1, Date.parse("2024-12-31T23:59:59Z")), // This is expired, will not be added
+      makeWaypoint(1, Date.parse("2024-12-31T23:59:59Z") / 1000), // This is expired, will not be added
       0,
       0,
       new Date(),
     ); // expired
     oldDevice.addWaypoint(makeWaypoint(2, 0), 0, 0, new Date()); // no expire
     oldDevice.addWaypoint(
-      makeWaypoint(3, Date.parse("2026-01-01T00:00:00Z")),
+      makeWaypoint(3, Date.parse("2026-01-01T00:00:00Z") / 1000),
       0,
       0,
       new Date(),
@@ -206,7 +215,7 @@ describe("DeviceStore – traceroutes & waypoints retention + merge on setHardwa
 
     // Upsert waypoint by id
     oldDevice.addWaypoint(
-      makeWaypoint(2, Date.parse("2027-01-01T00:00:00Z")),
+      makeWaypoint(2, Date.parse("2027-01-01T00:00:00Z") / 1000),
       0,
       0,
       new Date(),
@@ -215,7 +224,7 @@ describe("DeviceStore – traceroutes & waypoints retention + merge on setHardwa
     const wps = useDeviceStore.getState().devices.get(1)!.waypoints;
     expect(wps.length).toBe(2);
     expect(wps.find((w) => w.id === 2)?.expire).toBe(
-      Date.parse("2027-01-01T00:00:00Z"),
+      Date.parse("2027-01-01T00:00:00Z") / 1000,
     );
 
     // Retention: push 102 total waypoints -> capped at 100. Oldest evicted
@@ -257,178 +266,37 @@ describe("DeviceStore – traceroutes & waypoints retention + merge on setHardwa
     vi.useRealTimers();
   });
 
-  it("preserves existing geofence data when a local echo without geofence fields comes back from node 0", async () => {
+  it("setHardware recognises a renumbered radio by its device_id", async () => {
     const { useDeviceStore } = await freshStore(false);
     const state = useDeviceStore.getState();
-    const device = state.addDevice(10);
+    const deviceId = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
 
-    device.setHardware(makeHardware(777));
-    device.addWaypoint(
-      makeWaypoint(42, 0, {
-        name: "Fence",
-        geofenceRadius: 30,
-        notifyOnEnter: true,
-      }),
-      0,
-      777,
-      new Date("2026-07-03T12:00:00Z"),
+    const oldDevice = state.addDevice(1);
+    oldDevice.setHardware(
+      create(Protobuf.Mesh.MyNodeInfoSchema, { myNodeNum: 777, deviceId }),
+    );
+    oldDevice.addTraceRoute(makeRoute(55));
+
+    // Firmware 2.8 derives the node number from the public key.
+    const newDevice = state.addDevice(2);
+    newDevice.setHardware(
+      create(Protobuf.Mesh.MyNodeInfoSchema, { myNodeNum: 888, deviceId }),
     );
 
-    device.addWaypoint(
-      makeWaypoint(42, 0, {
-        name: "Fence",
-      }),
-      0,
-      0,
-      new Date("2026-07-03T12:00:05Z"),
-    );
-
-    const waypoint = state.getDevice(10)?.getWaypoint(42);
-    expect(waypoint?.geofenceRadius).toBe(30);
-    expect(waypoint?.notifyOnEnter).toBe(true);
+    expect(state.getDevice(1)).toBeUndefined();
+    expect(state.getDevice(2)!.traceroutes.size).toBe(1);
+    expect(state.getDevice(2)!.hardwareId).toBe("deadbeef");
   });
 
-  it("returns locally overridden waypoint fields through getWaypoint", async () => {
+  it("setHardware ignores an empty device_id", async () => {
     const { useDeviceStore } = await freshStore(false);
     const state = useDeviceStore.getState();
-    const device = state.addDevice(11);
 
-    device.addWaypoint(
-      makeWaypoint(77, 0, {
-        name: "Original",
-      }),
-      0,
-      0,
-      new Date("2026-07-03T12:00:00Z"),
-    );
+    state.addDevice(1).setHardware(makeHardware(777));
+    state.addDevice(2).setHardware(makeHardware(888));
 
-    device.setWaypointDisplayOverride(77, {
-      geofenceRadius: 123,
-      notifyOnExit: true,
-    });
-
-    const waypoint = state.getDevice(11)?.getWaypoint(77);
-    expect(waypoint?.geofenceRadius).toBe(123);
-    expect(waypoint?.notifyOnExit).toBe(true);
-    expect(waypoint?.name).toBe("Original");
-  });
-
-  it("does not return expired waypoints from local display overrides", async () => {
-    const { useDeviceStore } = await freshStore(false);
-    const state = useDeviceStore.getState();
-    const device = state.addDevice(12);
-
-    const expiredEpoch = Math.floor(Date.now() / 1000) - 60;
-    device.setWaypointDisplayOverride(
-      88,
-      makeWaypoint(88, expiredEpoch, {
-        name: "Expired",
-        geofenceRadius: 100,
-      }),
-    );
-
-    expect(state.getDevice(12)?.getWaypoint(88)).toBeUndefined();
-    expect(state.getDevice(12)?.getDisplayedWaypoints()).toEqual([]);
-  });
-
-  it("returns the new box geofence after editing a circle waypoint", async () => {
-    const { useDeviceStore } = await freshStore(false);
-    const state = useDeviceStore.getState();
-    const device = state.addDevice(13);
-
-    device.addWaypoint(
-      makeWaypoint(99, 0, {
-        name: "Fence",
-        geofenceRadius: 61,
-      }),
-      0,
-      777,
-      new Date("2026-07-03T12:00:00Z"),
-    );
-
-    const editedWaypoint = makeWaypoint(99, 0, {
-      name: "Fence",
-      geofenceRadius: 0,
-      boundingBox: create(Protobuf.Mesh.BoundingBoxSchema, {
-        longitudeWestI: -741982000,
-        latitudeSouthI: 409179000,
-        longitudeEastI: -741980000,
-        latitudeNorthI: 409181000,
-      }),
-    });
-
-    device.addWaypoint(
-      editedWaypoint,
-      0,
-      777,
-      new Date("2026-07-03T12:05:00Z"),
-    );
-    device.setWaypointDisplayOverride(
-      99,
-      {
-        id: 99,
-        name: "Fence",
-        geofenceRadius: 0,
-        boundingBox: create(Protobuf.Mesh.BoundingBoxSchema, {
-          longitudeWestI: -741982000,
-          latitudeSouthI: 409179000,
-          longitudeEastI: -741980000,
-          latitudeNorthI: 409181000,
-        }),
-      },
-      0,
-      777,
-      new Date("2026-07-03T12:05:00Z"),
-    );
-
-    const waypoint = state.getDevice(13)?.getWaypoint(99);
-    expect(waypoint?.geofenceRadius).toBe(0);
-    expect(waypoint?.boundingBox).toBeDefined();
-  });
-
-  it("returns no geofence after editing a circle waypoint to none", async () => {
-    const { useDeviceStore } = await freshStore(false);
-    const state = useDeviceStore.getState();
-    const device = state.addDevice(14);
-
-    device.addWaypoint(
-      makeWaypoint(100, 0, {
-        name: "Fence",
-        geofenceRadius: 61,
-      }),
-      0,
-      777,
-      new Date("2026-07-03T12:00:00Z"),
-    );
-
-    const editedWaypoint = makeWaypoint(100, 0, {
-      name: "Fence",
-      geofenceRadius: 0,
-      boundingBox: undefined,
-    });
-
-    device.addWaypoint(
-      editedWaypoint,
-      0,
-      777,
-      new Date("2026-07-03T12:05:00Z"),
-    );
-    device.setWaypointDisplayOverride(
-      100,
-      {
-        id: 100,
-        name: "Fence",
-        geofenceRadius: 0,
-        boundingBox: undefined,
-      },
-      0,
-      777,
-      new Date("2026-07-03T12:05:00Z"),
-    );
-
-    const waypoint = state.getDevice(14)?.getWaypoint(100);
-    expect(waypoint?.geofenceRadius).toBe(0);
-    expect(waypoint?.boundingBox).toBeUndefined();
+    expect(state.getDevice(1)).toBeDefined();
+    expect(state.getDevice(2)).toBeDefined();
   });
 });
 
@@ -477,6 +345,71 @@ describe("DeviceStore – persistence partialize & rehydrate", () => {
     }
   });
 
+  it("drops connections whose connect attempt never finished and resets live statuses on reload", async () => {
+    {
+      const { useDeviceStore } = await freshStore(true);
+      const state = useDeviceStore.getState();
+      const base = { type: "serial", name: "USB radio", createdAt: 1 } as const;
+      // A connect attempt cut off by a reload before the radio answered.
+      state.addSavedConnection({
+        ...base,
+        id: 1,
+        status: "connecting",
+        pending: true,
+      });
+      // The attempt that worked and was still connected when the tab closed.
+      state.addSavedConnection({
+        ...base,
+        id: 2,
+        status: "configured",
+        lastConnectedAt: 5,
+        nodeNum: 42,
+      });
+      // A pending attempt that got far enough to learn the node.
+      state.addSavedConnection({
+        ...base,
+        id: 3,
+        status: "configuring",
+        pending: true,
+        nodeNum: 43,
+      });
+      // An explicit save that never connected, no longer pending.
+      state.addSavedConnection({ ...base, id: 4, status: "error" });
+    }
+    {
+      const { useDeviceStore } = await freshStore(true);
+      const saved = useDeviceStore.getState().savedConnections;
+      expect(saved.map((c) => c.id)).toEqual([2, 3, 4]);
+      expect(saved.find((c) => c.id === 2)?.status).toBe("disconnected");
+    }
+  });
+
+  it("drops entries older builds left for a radio another entry reached", async () => {
+    {
+      const { useDeviceStore } = await freshStore(true);
+      const state = useDeviceStore.getState();
+      const usb = {
+        type: "serial",
+        name: "USB radio · USB 303a:1001",
+        createdAt: 1,
+        status: "online",
+        usbVendorId: 0x303a,
+        usbProductId: 0x1001,
+      } as const;
+      // Two attempts saved before `pending` existed, then the one that worked.
+      state.addSavedConnection({ ...usb, id: 1 });
+      state.addSavedConnection({ ...usb, id: 2 });
+      state.addSavedConnection({ ...usb, id: 3, nodeNum: 42 });
+      // Never connected, but a different radio: kept.
+      state.addSavedConnection({ ...usb, id: 4, usbProductId: 0x1002 });
+    }
+    {
+      const { useDeviceStore } = await freshStore(true);
+      const saved = useDeviceStore.getState().savedConnections;
+      expect(saved.map((c) => c.id)).toEqual([3, 4]);
+    }
+  });
+
   it("removing a device persists across reload", async () => {
     {
       const { useDeviceStore } = await freshStore(true);
@@ -494,33 +427,80 @@ describe("DeviceStore – persistence partialize & rehydrate", () => {
   });
 });
 
-describe("DeviceStore – connection & sendAdminMessage", () => {
+describe("DeviceStore – remote admin access", () => {
   beforeEach(() => {
     idbMem.clear();
     vi.clearAllMocks();
   });
 
-  it("sendAdminMessage calls through to connection.sendPacket with correct args", async () => {
+  it("remembers and forgets nodes, once each", async () => {
+    const { useDeviceStore } = await freshStore(false);
+    const state = useDeviceStore.getState();
+    const device = state.addDevice(1);
+
+    device.setAdminAccess(0x0c40, true, "KEY");
+    device.setAdminAccess(0x0c40, true, "KEY");
+    device.setAdminAccess(0xdeadbeef, true, "KEY");
+    expect(state.getDevice(1)!.adminAccessNodes).toEqual([0x0c40, 0xdeadbeef]);
+
+    device.setAdminAccess(0x0c40, false, "KEY");
+    device.setAdminAccess(0x9999, false, "KEY");
+    expect(state.getDevice(1)!.adminAccessNodes).toEqual([0xdeadbeef]);
+  });
+
+  it("starts afresh when the radio's key changed", async () => {
+    const { useDeviceStore } = await freshStore(false);
+    const state = useDeviceStore.getState();
+    const device = state.addDevice(1);
+
+    device.setAdminAccess(0x0c40, true, "OLD");
+    device.setAdminAccess(0x0c41, true, "OLD");
+    // Regenerated in Settings → Security: the old list says nothing now.
+    device.setAdminAccess(0x0c42, true, "NEW");
+    expect(state.getDevice(1)!.adminAccessNodes).toEqual([0x0c42]);
+    expect(state.getDevice(1)!.adminAccessKey).toBe("NEW");
+  });
+
+  it("follows the radio to a new entry and survives a reload", async () => {
+    {
+      const { useDeviceStore } = await freshStore(true);
+      const state = useDeviceStore.getState();
+      const old = state.addDevice(1);
+      old.setHardware(makeHardware(42));
+      old.setAdminAccess(0x0c40, true, "KEY");
+
+      // The same radio over another connection.
+      state.addDevice(2).setHardware(makeHardware(42));
+      expect(state.getDevice(1)).toBeUndefined();
+      expect(state.getDevice(2)!.adminAccessNodes).toEqual([0x0c40]);
+    }
+    {
+      const { useDeviceStore } = await freshStore(true);
+      expect(useDeviceStore.getState().getDevice(2)!.adminAccessNodes).toEqual([
+        0x0c40,
+      ]);
+    }
+  });
+});
+
+describe("DeviceStore – sendAdminMessage", () => {
+  beforeEach(() => {
+    idbMem.clear();
+    vi.clearAllMocks();
+  });
+
+  it("sendAdminMessage hands the message's variant to the active session", async () => {
     const { useDeviceStore } = await freshStore(false);
     const state = useDeviceStore.getState();
     const device = state.addDevice(77);
 
-    const sendPacket = vi.fn();
-    device.addConnection({ sendPacket } as any);
+    const sendAdmin = vi.fn();
+    registry.session = { sendWaypoint: vi.fn(), sendAdmin };
 
     const message = makeAdminMessage({ logVerbosity: 1 });
     device.sendAdminMessage(message);
 
-    expect(sendPacket).toHaveBeenCalledTimes(1);
-    const [bytes, port, dest] = sendPacket.mock.calls[0]!;
-    expect(port).toBe(Protobuf.Portnums.PortNum.ADMIN_APP);
-    expect(dest).toBe("self");
-
-    // sanity: encoded bytes match toBinary on the same schema
-    const expected = toBinary(Protobuf.Admin.AdminMessageSchema, message);
-    expect(bytes).toBeInstanceOf(Uint8Array);
-
-    // compare content length as minimal assertion (exact byte-for-byte is fine too)
-    expect((bytes as Uint8Array).length).toBe(expected.length);
+    expect(sendAdmin).toHaveBeenCalledTimes(1);
+    expect(sendAdmin).toHaveBeenCalledWith(message.payloadVariant);
   });
 });

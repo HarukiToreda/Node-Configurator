@@ -2,7 +2,7 @@
   "name": "@meshtastic/protobufs",
   "version": "0.0.0",
   "private": true,
-  "description": "Workspace package for Meshtastic protobuf stubs (local dev only). This package is published to the JSR registry separately.",
+  "description": "Workspace package for Meshtastic protobuf stubs (local dev only). Published to npm as @meshtastic/protobufs from meshtastic/protobufs.",
   "license": "GPL-3.0-only",
   "files": [
     "./packages/ts/dist/"
@@ -19,11 +19,10 @@
     "build": "pnpm run clean && pnpm run gen"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "^2.12.1"
+    "@bufbuild/protobuf": "^2.17.0"
   },
   "devDependencies": {
-    "@bufbuild/buf": "^1.71.0",
-    "@bufbuild/protoc-gen-es": "^2.12.1",
-    "rimraf": "^6.0.0"
+    "@bufbuild/protoc-gen-es": "^2.17.0",
+    "rimraf": "^6.1.4"
   }
 }

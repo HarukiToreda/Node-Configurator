@@ -2,38 +2,55 @@ import { useWaitForConfig } from "@app/core/hooks/useWaitForConfig";
 import {
   type RemoteHardwareValidation,
   RemoteHardwareValidationSchema,
+  toRemoteHardwareConfig,
 } from "@app/validation/moduleConfig/remoteHardware.ts";
 import {
   DynamicForm,
   type DynamicFormFormInit,
 } from "@components/Form/DynamicForm.tsx";
 import { useDevice } from "@core/stores";
-import { deepCompareConfig } from "@core/utils/deepCompareConfig.ts";
+import { Protobuf } from "@core/protobuf.ts";
+import { useConfigEditor, useSignal } from "@core/kmp/hooks";
 import { useTranslation } from "react-i18next";
+import { RemoteHardwarePins } from "./RemoteHardwarePins.tsx";
 
 interface RemoteHardwareModuleConfigProps {
   onFormInit: DynamicFormFormInit<RemoteHardwareValidation>;
 }
+
+const EMPTY_MODULES_SIGNAL = {
+  value: {} as {
+    remoteHardware?: Protobuf.ModuleConfig.ModuleConfig_RemoteHardwareConfig;
+  },
+  peek: () =>
+    ({}) as {
+      remoteHardware?: Protobuf.ModuleConfig.ModuleConfig_RemoteHardwareConfig;
+    },
+  subscribe: () => () => {},
+} as const;
 
 export const RemoteHardware = ({
   onFormInit,
 }: RemoteHardwareModuleConfigProps) => {
   useWaitForConfig({ moduleConfigCase: "remoteHardware" });
 
-  const { moduleConfig, setChange, getEffectiveModuleConfig, removeChange } =
-    useDevice();
+  const { moduleConfig, getEffectiveModuleConfig } = useDevice();
+  const editor = useConfigEditor();
+  const modules = useSignal(editor?.modules ?? EMPTY_MODULES_SIGNAL);
+  const effective =
+    modules.remoteHardware ??
+    (getEffectiveModuleConfig("remoteHardware") as
+      | Protobuf.ModuleConfig.ModuleConfig_RemoteHardwareConfig
+      | undefined);
   const { t } = useTranslation("moduleConfig");
 
   const onSubmit = (data: RemoteHardwareValidation) => {
-    if (deepCompareConfig(moduleConfig.remoteHardware, data, true)) {
-      removeChange({ type: "moduleConfig", variant: "remoteHardware" });
-      return;
-    }
-
-    setChange(
-      { type: "moduleConfig", variant: "remoteHardware" },
-      data,
-      moduleConfig.remoteHardware,
+    if (!editor) return;
+    editor.setModuleSection(
+      "remoteHardware",
+      toRemoteHardwareConfig(
+        data,
+      ) as Protobuf.ModuleConfig.ModuleConfig_RemoteHardwareConfig,
     );
   };
 
@@ -42,8 +59,10 @@ export const RemoteHardware = ({
       onSubmit={onSubmit}
       onFormInit={onFormInit}
       validationSchema={RemoteHardwareValidationSchema}
-      defaultValues={moduleConfig.remoteHardware}
-      values={getEffectiveModuleConfig("remoteHardware")}
+      defaultValues={
+        moduleConfig.remoteHardware as RemoteHardwareValidation | undefined
+      }
+      values={effective as RemoteHardwareValidation | undefined}
       fieldGroups={[
         {
           label: t("remoteHardware.title"),
@@ -64,6 +83,7 @@ export const RemoteHardware = ({
               ),
             },
           ],
+          footer: <RemoteHardwarePins onSubmit={onSubmit} />,
         },
       ]}
     />
