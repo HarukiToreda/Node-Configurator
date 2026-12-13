@@ -1,5 +1,5 @@
 import { DialogManager } from "@components/Dialog/DialogManager.tsx";
-import type { useAppStore } from "@core/stores";
+import { useAppStore, useDeviceStore } from "@core/stores";
 import { Connections } from "@pages/Connections/index.tsx";
 import MapPage from "@pages/Map/index.tsx";
 import MessagesPage from "@pages/Messages.tsx";
@@ -29,6 +29,23 @@ export const rootRoute = createRootRouteWithContext<AppContext>()({
   component: () => <App />,
 });
 
+/**
+ * Guard for routes that assume a live, configured device. A full page
+ * refresh drops the in-memory serial connection and never re-establishes it
+ * automatically (Web Serial requires a fresh `open()` call), so on cold load
+ * there is never a matching device yet. Without this, the router happily
+ * matches e.g. `/settings/radio` and leaves the URL there while `App`
+ * silently swaps in the Connections screen underneath — this instead sends
+ * the user to `/connections` for real, so the URL and UI agree.
+ */
+function requireConnectedDevice(): void {
+  const { selectedDeviceId } = useAppStore.getState();
+  const device = useDeviceStore.getState().getDevice(selectedDeviceId);
+  if (!device) {
+    throw redirect({ to: "/connections", replace: true });
+  }
+}
+
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
@@ -44,6 +61,8 @@ const messagesRoute = createRoute({
   path: "/messages",
   component: MessagesPage,
   beforeLoad: ({ params }) => {
+    requireConnectedDevice();
+
     const DEFAULT_CHANNEL = 0;
 
     if (Object.values(params).length === 0) {
@@ -59,6 +78,7 @@ export const messagesWithParamsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/messages/$type/$chatId",
   component: MessagesPage,
+  beforeLoad: requireConnectedDevice,
   parseParams: (params) => ({
     type: z
       .enum(["direct", "broadcast"])
@@ -74,6 +94,7 @@ const mapRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/map",
   component: MapPage,
+  beforeLoad: requireConnectedDevice,
 });
 
 const coordParamsSchema = z.object({
@@ -102,6 +123,7 @@ export const mapWithParamsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/map/$long/$lat/$zoom",
   component: MapPage,
+  beforeLoad: requireConnectedDevice,
   parseParams: (raw) => coordParamsSchema.parse(raw),
   // // This controls how params are serialized when you navigate/link
   // stringifyParams: (p) => ({
@@ -116,6 +138,8 @@ export const settingsRoute = createRoute({
   path: "/settings",
   component: ConfigPage,
   beforeLoad: ({ location }) => {
+    requireConnectedDevice();
+
     if (location.pathname === "/settings") {
       throw redirect({
         to: "/settings/radio",
@@ -147,30 +171,35 @@ const nodesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/nodes",
   component: NodesPage,
+  beforeLoad: requireConnectedDevice,
 });
 
 const waypointsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "waypoints",
   component: WaypointsPage,
+  beforeLoad: requireConnectedDevice,
 });
 
 const logsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/logs",
   component: SerialLogsPage,
+  beforeLoad: requireConnectedDevice,
 });
 
 const splitRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/split",
   component: SplitViewPage,
+  beforeLoad: requireConnectedDevice,
 });
 
 const dialogWithParamsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/dialog/$dialogId",
   component: DialogManager,
+  beforeLoad: requireConnectedDevice,
 });
 
 const connectionsRoute = createRoute({
