@@ -1,4 +1,5 @@
 import { HaruMark } from "@components/UI/HaruMark.tsx";
+import { connectSelectedSerial } from "@core/connections/connectSelectedSerial.ts";
 import { downloadAndroidPreset } from "@core/downloadPreset.ts";
 import { presetCatalog } from "@core/presets.ts";
 import { Button } from "@components/UI/Button.tsx";
@@ -24,7 +25,9 @@ export interface NoRadioEmptyStateProps {
   recent?: Pick<Connection, "id" | "name" | "radioName">;
   /** A reconnect to `recent` is in flight. */
   reconnecting: boolean;
+  selectingPort?: boolean;
   onConnect: () => void;
+  onOtherConnections?: () => void;
   onReconnect: () => void;
   /** Saves a diagnostics file for a bug report. */
   onDownloadDiagnostics: () => void;
@@ -36,7 +39,9 @@ export interface NoRadioEmptyStateProps {
 export function NoRadioEmptyState({
   recent,
   reconnecting,
+  selectingPort,
   onConnect,
+  onOtherConnections,
   onReconnect,
   onDownloadDiagnostics,
   onOpenCookieConsent,
@@ -68,18 +73,29 @@ export function NoRadioEmptyState({
             type="button"
             variant={recent ? "secondary" : "primary"}
             size="touch"
+            disabled={selectingPort}
             onClick={onConnect}
           >
             {t("noRadio.connect")}
           </Button>
+          {onOtherConnections && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="touch"
+              onClick={onOtherConnections}
+            >
+              Other connection types
+            </Button>
+          )}
         </div>
         <details className="mt-4 text-help">
           <summary className="cursor-pointer">
             Download complete Android presets (.cfg)
           </summary>
           <p className="my-2 text-muted">
-            Android controls the imported sections. Selective field loading is
-            available in Settings → Presets after connecting.
+            Android controls the imported sections. Apply web presets from the
+            Presets pop-up in Settings after connecting.
           </p>
           <div className="flex flex-wrap justify-center gap-2">
             {presetCatalog.map((preset) => (
@@ -120,12 +136,39 @@ export function NoRadioEmptyState({
 export function NoRadioScreen() {
   const { t } = useTranslation("connections");
   const { toast } = useToast();
-  const { connect, refreshStatuses } = useConnections();
+  const { connect, refreshStatuses, addConnectionAndConnect } =
+    useConnections();
   const openConnections = useAppStore((s) => s.openConnections);
   const recent = useDeviceStore((s) =>
     mostRecentConnection(s.savedConnections),
   );
   const [reconnecting, setReconnecting] = useState(false);
+  const [selectingPort, setSelectingPort] = useState(false);
+  const onConnect = async () => {
+    if (selectingPort) return;
+    if (!("serial" in navigator)) {
+      openConnections("add");
+      return;
+    }
+    setSelectingPort(true);
+    try {
+      const result = await connectSelectedSerial(addConnectionAndConnect);
+      if (result?.status === "error" || result?.status === "disconnected") {
+        toast({
+          title: t("toasts.failed"),
+          description: t("toasts.checkConnection"),
+        });
+        openConnections();
+      }
+    } catch (error) {
+      toast({
+        title: t("toasts.failed"),
+        description: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setSelectingPort(false);
+    }
+  };
   const downloadDiagnostics = useDownloadDiagnostics();
 
   // Finds the ports and devices the browser already granted, so Reconnect
@@ -159,7 +202,9 @@ export function NoRadioScreen() {
     <NoRadioEmptyState
       recent={recent}
       reconnecting={reconnecting}
-      onConnect={() => openConnections()}
+      selectingPort={selectingPort}
+      onConnect={() => void onConnect()}
+      onOtherConnections={() => openConnections("add")}
       onReconnect={() => void onReconnect()}
       onDownloadDiagnostics={downloadDiagnostics}
       onOpenCookieConsent={cookieConsentEnabled ? openCookieConsent : undefined}

@@ -69,20 +69,9 @@ async function connect(page: Page, info: TestInfo, radio: AuditRadio) {
   await page
     .getByRole("button", { name: "Connect a radio", exact: true })
     .click();
-  console.log("Opened connection drawer");
-  await page
-    .getByRole("button", { name: "Add connection", exact: true })
-    .click();
-  await expect(page.getByRole("tab", { name: /serial/i })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect(
-    page.getByRole("button", { name: "Save connection", exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: /select.*port/i }).click();
-  console.log("Selected simulated serial port");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__haruSerialPickerCalls))
+    .toBe(1);
   await expect.poll(() => radio.handshakes).toBeGreaterThan(0);
   await expect(
     page
@@ -329,9 +318,42 @@ test("reload forgets connections and requires a fresh Serial choice", async ({
   await page
     .getByRole("button", { name: "Connect a radio", exact: true })
     .click();
-  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__haruSerialPickerCalls))
+    .toBe(1);
+  await expect.poll(() => radio.handshakes).toBeGreaterThan(handshakes);
+  await expect(
+    page
+      .getByRole("button", { name: /Device Meshtastic 600f, Connected/ })
+      .first(),
+  ).toBeVisible();
+});
+
+test("cancelled Serial selection stays disconnected; the drawer also connects immediately after selection", async ({
+  page,
+}, info) => {
+  const radio = new AuditRadio();
+  await installRadio(page, radio);
+  await page.goto(target(info, "messages"));
+  await page.evaluate(() => {
+    (window as any).__haruCancelSerialPicker = true;
+  });
   await page
-    .getByRole("button", { name: "Add connection", exact: true })
+    .getByRole("button", { name: "Connect a radio", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__haruSerialPickerCalls))
+    .toBe(1);
+  expect(radio.handshakes).toBe(0);
+  await expect(
+    page.getByRole("button", { name: "Connect a radio", exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "No radio connected", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Other connection types", exact: true })
     .click();
   await expect(page.getByRole("tab", { name: /serial/i })).toHaveAttribute(
     "aria-selected",
@@ -339,13 +361,19 @@ test("reload forgets connections and requires a fresh Serial choice", async ({
   );
   await expect(
     page.getByRole("button", { name: "Connect", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("textbox", { name: "Name", exact: true }),
+  ).toHaveCount(0);
+  await page.evaluate(() => {
+    (window as any).__haruCancelSerialPicker = false;
+  });
   await page.getByRole("button", { name: /select.*port/i }).click();
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect.poll(() => radio.handshakes).toBeGreaterThan(handshakes);
+  await expect.poll(() => radio.handshakes).toBeGreaterThan(0);
   await expect(
     page
       .getByRole("button", { name: /Device Meshtastic 600f, Connected/ })
       .first(),
   ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

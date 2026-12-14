@@ -83,7 +83,7 @@
     },
     "serialConnection": {
       "namePlaceholder": "My Serial Node",
-      "helperText": "Selecting a port grants permission so the app can open it to connect.",
+      "helperText": "Choose a port to connect immediately. No extra Connect button is needed.",
       "supported": {
         "title": "Web Serial supported"
       },

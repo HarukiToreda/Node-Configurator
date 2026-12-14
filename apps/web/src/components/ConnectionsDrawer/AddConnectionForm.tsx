@@ -29,6 +29,7 @@ import {
   useBrowserFeatureDetection,
 } from "@core/hooks/useBrowserFeatureDetection.ts";
 import { useToast } from "@core/hooks/useToast.ts";
+import { connectSelectedSerial } from "@core/connections/connectSelectedSerial.ts";
 import {
   AlertCircle,
   Bluetooth,
@@ -457,25 +458,11 @@ export function AddConnectionForm({
       return;
     }
     try {
-      const port = await navigator.serial.requestPort({});
-      const info = port.getInfo();
-      dispatch({
-        type: "SET_SERIAL_SELECTED",
-        payload: {
-          vendorId: info.usbVendorId,
-          productId: info.usbProductId,
-          port,
-        },
-      });
-      if (!state.name || state.name === "") {
-        const v = info.usbVendorId ? info.usbVendorId.toString(16) : "?";
-        const p = info.usbProductId ? info.usbProductId.toString(16) : "?";
-        dispatch({ type: "SET_NAME", payload: `Serial: ${v}:${p}` });
-      }
+      await connectSelectedSerial(onSave);
     } catch (err) {
       makeToastErrorHandler("Serial")(err);
     }
-  }, [serialSupported, state.name, toast, makeToastErrorHandler, t]);
+  }, [serialSupported, onSave, toast, makeToastErrorHandler, t]);
 
   const handleTestHttp = useCallback(async () => {
     const fullUrl = `${state.protocol}://${state.url}`;
@@ -793,28 +780,35 @@ export function AddConnectionForm({
           >
             {state.tab === key ? (
               <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-4">
-                  <Label htmlFor={`name-${state.tab}`}>Name</Label>
-                  <Input
-                    id={`name-${state.tab}`}
-                    className="h-auto min-h-11 text-base"
-                    value={state.name}
-                    onChange={(evt) =>
-                      dispatch({ type: "SET_NAME", payload: evt.target.value })
-                    }
-                    placeholder={currentPane.placeholder}
-                  />
-                </div>
+                {key !== "serial" && (
+                  <div className="flex flex-col gap-4">
+                    <Label htmlFor={`name-${state.tab}`}>Name</Label>
+                    <Input
+                      id={`name-${state.tab}`}
+                      className="h-auto min-h-11 text-base"
+                      value={state.name}
+                      onChange={(evt) =>
+                        dispatch({
+                          type: "SET_NAME",
+                          payload: evt.target.value,
+                        })
+                      }
+                      placeholder={currentPane.placeholder}
+                    />
+                  </div>
+                )}
                 {PANES[key].children()}
-                <div className="flex justify-end">
-                  <Button
-                    onClick={submit(onSave)}
-                    disabled={!canCreate}
-                    className="h-auto min-h-11 px-5"
-                  >
-                    {t("button.connect", { ns: "connections" })}
-                  </Button>
-                </div>
+                {key !== "serial" && (
+                  <div className="flex justify-end">
+                    <Button
+                      onClick={submit(onSave)}
+                      disabled={!canCreate}
+                      className="h-auto min-h-11 px-5"
+                    >
+                      {t("button.connect", { ns: "connections" })}
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : null}
           </TabsContent>

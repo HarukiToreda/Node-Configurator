@@ -300,7 +300,15 @@ export async function installRadio(
       const serial = new EventTarget();
       Object.assign(serial, {
         getPorts: async () => [port],
-        requestPort: async () => port,
+        requestPort: async () => {
+          (window as any).__haruSerialPickerCalls =
+            ((window as any).__haruSerialPickerCalls ?? 0) + 1;
+          if (!navigator.userActivation?.isActive)
+            throw new DOMException("Picker requires a click", "SecurityError");
+          if ((window as any).__haruCancelSerialPicker)
+            throw new DOMException("Cancelled", "NotFoundError");
+          return port;
+        },
       });
       Object.defineProperty(navigator, "serial", {
         configurable: true,

@@ -59,7 +59,9 @@ shared directly.
 
 ## Preset Flow
 
-1. Connect to the node with Web Serial.
+1. Click **Connect a radio**, then choose the USB serial port. It connects
+   immediately after selection, without a form or second Connect button.
+   Use **Other connection types** for Bluetooth or HTTP.
    Serial is selected by default. Connections last only for the current visit;
    reopening or refreshing the site requires a fresh port selection. Connection
    targets are not saved, and older saved targets are discarded on startup.
