@@ -29,8 +29,6 @@ import {
   MoreHorizontal,
   PlusIcon,
   RotateCw,
-  Star,
-  StarOff,
   Trash2,
 } from "lucide-react";
 import {
@@ -69,7 +67,6 @@ export const ConnectionsList = ({ addButtonRef }: ConnectionsListProps) => {
     connect,
     disconnect,
     removeConnection,
-    setDefaultConnection,
     refreshStatuses,
     syncConnectionStatuses,
   } = useConnections();
@@ -95,12 +92,6 @@ export const ConnectionsList = ({ addButtonRef }: ConnectionsListProps) => {
   const sorted = useMemo(() => {
     const copy = [...connections];
     return copy.sort((a, b) => {
-      if (a.isDefault && !b.isDefault) {
-        return -1;
-      }
-      if (!a.isDefault && b.isDefault) {
-        return 1;
-      }
       const aConnected = a.status === "connected" || a.status === "configured";
       const bConnected = b.status === "connected" || b.status === "configured";
       if (aConnected && !bConnected) {
@@ -195,7 +186,6 @@ export const ConnectionsList = ({ addButtonRef }: ConnectionsListProps) => {
                 onConnect={() => connectAndClose(c, "toasts.checkConnection")}
                 onRetry={() => connectAndClose(c, "toasts.pickConnectionAgain")}
                 onDisconnect={() => disconnect(c.id)}
-                onSetDefault={() => setDefaultConnection(c.id)}
                 onDelete={async () => {
                   pendingFocus.current = focusTargetAfter(index);
                   setConfirmingId(undefined);
@@ -281,7 +271,6 @@ function ConnectionCard({
   onCancelDelete,
   onConnect,
   onDisconnect,
-  onSetDefault,
   onDelete,
   onRetry,
 }: {
@@ -291,7 +280,6 @@ function ConnectionCard({
   onCancelDelete: () => void;
   onConnect: () => Promise<void>;
   onDisconnect: () => Promise<void>;
-  onSetDefault: () => void;
   onDelete: () => void | Promise<void>;
   onRetry: () => Promise<void>;
 }) {
@@ -347,12 +335,6 @@ function ConnectionCard({
             <h3 className="min-w-0 break-words text-base font-semibold @md:text-lg">
               {connection.name}
             </h3>
-            {connection.isDefault ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-control bg-surface px-2.5 py-0.5 text-sm font-medium text-secondary">
-                <Star className="size-3.5 fill-dirty text-dirty" />
-                {t("default")}
-              </span>
-            ) : null}
             {/* At wide sizes the status sits inline with the name. */}
             <StatusPill
               status={connection.status}
@@ -394,21 +376,6 @@ function ConnectionCard({
             }}
             className="min-w-44"
           >
-            {connection.type === "http" ? (
-              <DropdownMenuItem
-                className="min-h-11 gap-2 rounded-lg px-3"
-                onClick={() => onSetDefault()}
-              >
-                {connection.isDefault ? (
-                  <StarOff className="size-4" />
-                ) : (
-                  <Star className="size-4" />
-                )}
-                {connection.isDefault
-                  ? t("button.unsetDefault")
-                  : t("button.setDefault")}
-              </DropdownMenuItem>
-            ) : null}
             <DropdownMenuItem
               className="min-h-11 gap-2 rounded-lg px-3 text-danger focus:bg-danger focus:text-danger"
               onSelect={() => {

@@ -158,15 +158,11 @@ function DrawerBody() {
           <AddConnectionForm
             isHTTPS={isURLHTTPS}
             onSave={async (partial, handle) => {
-              // An explicit save keeps its entry even when the radio
-              // doesn't answer; only a reload mid-connect drops it.
-              const created = await addConnectionAndConnect(partial, handle, {
-                keep: true,
-              });
+              const created = await addConnectionAndConnect(partial, handle);
               if (!created) {
                 toast({
                   title: t("toasts.failed"),
-                  description: t("toasts.savedCantConnect"),
+                  description: t("toasts.checkConnection"),
                 });
                 return;
               }

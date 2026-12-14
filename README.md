@@ -60,6 +60,9 @@ shared directly.
 ## Preset Flow
 
 1. Connect to the node with Web Serial.
+   Serial is selected by default. Connections last only for the current visit;
+   reopening or refreshing the site requires a fresh port selection. Connection
+   targets are not saved, and older saved targets are discarded on startup.
 2. Open `Settings` → `Presets`.
 3. Open the Presets pop-up, choose a preset, and click **Apply preset**. All fields belonging to that preset are staged immediately; there is no selection or confirmation page.
 4. Review or adjust the values on the normal settings tabs.

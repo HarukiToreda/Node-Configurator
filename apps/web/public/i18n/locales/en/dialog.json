@@ -57,7 +57,7 @@
   },
   "addConnection": {
     "title": "Add connection",
-    "description": "Choose a connection type and fill in the details",
+    "description": "Connect for this visit. USB Serial is selected by default; connection details are not saved.",
     "validation": {
       "requiresWebBluetooth": "This connection type requires <0>Web Bluetooth</0>. Please use a supported browser, like Chrome or Edge.",
       "requiresWebSerial": "This connection type requires <0>Web Serial</0>. Please use a supported browser, like Chrome or Edge.",

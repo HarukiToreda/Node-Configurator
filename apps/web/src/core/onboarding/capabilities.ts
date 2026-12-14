@@ -6,7 +6,7 @@ import type { LocalNetworkAccess } from "@core/hooks/useLocalNetworkAccess.ts";
  * everywhere.
  */
 
-export const CONNECT_METHODS = ["bluetooth", "serial", "http"] as const;
+export const CONNECT_METHODS = ["serial", "bluetooth", "http"] as const;
 
 export type ConnectMethod = (typeof CONNECT_METHODS)[number];
 

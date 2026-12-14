@@ -5,6 +5,7 @@ import {
 } from "./AddConnectionForm.tsx";
 
 const testing = createInitialDialogState({
+  tab: "http",
   protocol: "https",
   url: "192.168.1.10",
   testStatus: "testing",
@@ -71,4 +72,19 @@ describe("dialogReducer test results", () => {
     });
     expect(next).toMatchObject({ protocol: "https", testStatus: "idle" });
   });
+});
+
+it("starts and resets to a fresh Serial connection", () => {
+  expect(createInitialDialogState().tab).toBe("serial");
+  const edited = createInitialDialogState({
+    tab: "http",
+    name: "Old radio",
+    url: "old.local",
+    serialSelected: { vendorId: 123 },
+  });
+  const reset = dialogReducer(edited, { type: "RESET" });
+  expect(reset.tab).toBe("serial");
+  expect(reset.name).toBe("");
+  expect(reset.url).toBe("");
+  expect(reset.serialSelected).toBeUndefined();
 });

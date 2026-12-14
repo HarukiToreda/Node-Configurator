@@ -73,12 +73,16 @@ async function connect(page: Page, info: TestInfo, radio: AuditRadio) {
   await page
     .getByRole("button", { name: "Add connection", exact: true })
     .click();
-  await page.getByRole("tab", { name: /serial/i }).click();
+  await expect(page.getByRole("tab", { name: /serial/i })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    page.getByRole("button", { name: "Save connection", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: /select.*port/i }).click();
   console.log("Selected simulated serial port");
-  await page
-    .getByRole("button", { name: "Save connection", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect.poll(() => radio.handshakes).toBeGreaterThan(0);
   await expect(
     page
@@ -309,3 +313,39 @@ test("one-click presets set Long Turbo and can be checked on their normal tabs",
 // Use the generated modem enum rather than a hard-coded wire number.
 import { Config } from "../../packages/protobufs/packages/ts/mod.ts";
 const PRESET_LONG_TURBO = Config.Config_LoRaConfig_ModemPreset.LONG_TURBO;
+
+test("reload forgets connections and requires a fresh Serial choice", async ({
+  page,
+}, info) => {
+  const radio = new AuditRadio();
+  await connect(page, info, radio);
+  const handshakes = radio.handshakes;
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Connect a radio", exact: true }),
+  ).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(radio.handshakes).toBe(handshakes);
+  await page
+    .getByRole("button", { name: "Connect a radio", exact: true })
+    .click();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Add connection", exact: true })
+    .click();
+  await expect(page.getByRole("tab", { name: /serial/i })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    page.getByRole("button", { name: "Connect", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: /select.*port/i }).click();
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect.poll(() => radio.handshakes).toBeGreaterThan(handshakes);
+  await expect(
+    page
+      .getByRole("button", { name: /Device Meshtastic 600f, Connected/ })
+      .first(),
+  ).toBeVisible();
+});

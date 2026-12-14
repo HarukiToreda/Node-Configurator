@@ -36,7 +36,7 @@ describe("transportSupport", () => {
   it("offers everything in a Chromium browser", () => {
     const support = transportSupport({ bluetooth: true, serial: true });
     expect(support.httpOnly).toBe(false);
-    expect(support.defaultMethod).toBe("bluetooth");
+    expect(support.defaultMethod).toBe("serial");
   });
 
   it("falls back to USB when only Bluetooth is missing", () => {

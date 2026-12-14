@@ -28,7 +28,7 @@ describe("initWizard", () => {
   it("starts at welcome with the first available method", () => {
     const state = fresh();
     expect(state.step).toEqual({ name: "welcome" });
-    expect(state.method).toBe("bluetooth");
+    expect(state.method).toBe("serial");
     expect(state.httpAddress).toBe("meshtastic.local");
   });
 
@@ -47,6 +47,7 @@ describe("wizardReducer", () => {
     const state = run(
       fresh(),
       { type: "start", connected: false },
+      { type: "selectMethod", method: "bluetooth" },
       { type: "connectRequested" },
     );
     expect(state.step).toEqual({ name: "pairing", picker: "open" });
@@ -90,8 +91,8 @@ describe("wizardReducer", () => {
   });
 
   it("ignores method changes outside the connect step", () => {
-    const state = run(fresh(), { type: "selectMethod", method: "serial" });
-    expect(state.method).toBe("bluetooth");
+    const state = run(fresh(), { type: "selectMethod", method: "bluetooth" });
+    expect(state.method).toBe("serial");
   });
 
   it("keeps the pairing screen after the picker is cancelled", () => {

@@ -9,7 +9,7 @@
   },
   "page": {
     "title": "Connect to a Meshtastic device",
-    "description": "Add a device connection via HTTP, Bluetooth, or Serial. Your saved connections will be saved in your browser."
+    "description": "Connect via USB Serial, Bluetooth, or HTTP. Connections last only for this visit and are not saved in your browser."
   },
   "connectionType_ble": "BLE",
   "connectionType_serial": "Serial",
@@ -19,7 +19,7 @@
   "moreActions": "More actions",
   "noConnections": {
     "title": "No connections yet.",
-    "description": "Create your first connection. It will connect immediately and be saved for later."
+    "description": "Start a new connection. You will choose a connection again on your next visit."
   },
   "lastConnectedAt": "Last connected: {{date}}",
   "neverConnected": "Never connected",

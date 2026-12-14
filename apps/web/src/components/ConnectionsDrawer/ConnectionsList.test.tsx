@@ -101,6 +101,19 @@ describe("ConnectionsList inline delete", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("does not offer to save a default connection", () => {
+    connectionsMock.connections = [{ ...http(1, "Alpha"), isDefault: true }];
+    render(<ConnectionsList />);
+    expect(screen.queryByText("Default", { exact: true })).toBeNull();
+    fireEvent.pointerDown(menuButton("Alpha"), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+  });
+
   it("swaps the row's actions for a strip and focuses Cancel", async () => {
     render(<ConnectionsList />);
     expect(within(row("Bravo")).getByRole("button", { name: "Connect" }));

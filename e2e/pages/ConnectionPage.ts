@@ -41,7 +41,7 @@ export class ConnectionPage {
     await expect(
       drawer.getByRole("heading", { name: "Add connection" }),
     ).toBeVisible();
-    // HTTP is the default tab, but click it to be explicit/robust.
+    // Serial is the default; this fixture explicitly chooses HTTP.
     await drawer.getByRole("tab", { name: "HTTP" }).click();
 
     await drawer.locator("#name-http").fill(name);
@@ -56,16 +56,19 @@ export class ConnectionPage {
 
     await drawer.getByRole("button", { name: "Test connection" }).click();
 
-    const save = drawer.getByRole("button", { name: "Save connection" });
+    const connect = drawer.getByRole("button", {
+      name: "Connect",
+      exact: true,
+    });
     await expect(
-      save,
-      "Save enables only after the device is reachable",
+      connect,
+      "Connect enables only after the device is reachable",
     ).toBeEnabled({
       timeout: 20_000,
     });
-    await save.click();
+    await connect.click();
 
-    // Saving closes the drawer, even while the radio is still connecting.
+    // Connecting closes the drawer while the radio is still configuring.
     await expect(drawer).toHaveCount(0);
     await expect(this.deviceStatus().first()).toBeVisible({ timeout: 60_000 });
     await expect(page).toHaveURL(/\/messages$/);

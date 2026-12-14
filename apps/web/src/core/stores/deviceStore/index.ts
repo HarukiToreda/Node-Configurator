@@ -1,5 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import { pruneAtStartup } from "@core/connections/status.ts";
 import { meshRegistry } from "@core/kmp/registry.ts";
 import { evictOldestEntries } from "@core/stores/utils/evictOldestEntries.ts";
 import { createStorage } from "@core/stores/utils/indexDB.ts";
@@ -1109,7 +1108,17 @@ const persistOptions: PersistOptions<PrivateDeviceState, DevicePersisted> = {
         },
       ]),
     ),
-    savedConnections: s.savedConnections,
+    // Connections live only in this page's memory. Settings-save recovery can
+    // reuse the active transport, but a new visit must choose a fresh one.
+    savedConnections: [],
+  }),
+  // Discard older builds' saved connection targets before hydration can expose
+  // them to connection selectors or automatic reconnect code.
+  merge: (persisted, current) => ({
+    ...current,
+    // DeviceData is rebuilt into Device instances in onRehydrateStorage below.
+    ...(persisted as Partial<PrivateDeviceState>),
+    savedConnections: [],
   }),
   onRehydrateStorage: () => (state) => {
     if (!state) {
@@ -1143,28 +1152,7 @@ const persistOptions: PersistOptions<PrivateDeviceState, DevicePersisted> = {
         }
         draft.devices = rebuilt as unknown as Map<number, Draft<Device>>;
 
-        // No session survives a reload, so no persisted status past
-        // "disconnected" is true any more. Stale in-flight states would
-        // keep the connecting overlay up on cold boot, and a stale
-        // "configured" would make connect() think it is already connected.
-        for (const conn of draft.savedConnections) {
-          if (
-            conn.status === "connecting" ||
-            conn.status === "configuring" ||
-            conn.status === "disconnecting" ||
-            conn.status === "configured" ||
-            conn.status === "connected"
-          ) {
-            conn.status = "disconnected";
-            conn.error = undefined;
-          }
-        }
-
-        // A connect attempt saves its entry before the radio answers; one
-        // still pending now was cut off by a reload and can't finish, and
-        // a never-connected duplicate of a radio another entry reached is
-        // left over from one.
-        draft.savedConnections = pruneAtStartup(draft.savedConnections);
+        draft.savedConnections = [];
       }),
     );
   },

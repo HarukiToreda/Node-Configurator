@@ -66,7 +66,7 @@ function makeAdminMessage(fields: Record<string, any>) {
   return create(Protobuf.Admin.AdminMessageSchema, fields);
 }
 
-describe("DeviceStore – basic map ops & retention", () => {
+describe("DeviceStore â€“ basic map ops & retention", () => {
   beforeEach(() => {
     idbMem.clear();
     vi.clearAllMocks();
@@ -105,7 +105,7 @@ describe("DeviceStore – basic map ops & retention", () => {
   });
 });
 
-describe("DeviceStore – metadata, dialogs, unread counts, message draft", () => {
+describe("DeviceStore â€“ metadata, dialogs, unread counts, message draft", () => {
   beforeEach(() => {
     idbMem.clear();
     vi.clearAllMocks();
@@ -152,7 +152,7 @@ describe("DeviceStore – metadata, dialogs, unread counts, message draft", () =
   });
 });
 
-describe("DeviceStore – traceroutes & waypoints retention + merge on setHardware", () => {
+describe("DeviceStore â€“ traceroutes & waypoints retention + merge on setHardware", () => {
   beforeEach(() => {
     idbMem.clear();
     vi.clearAllMocks();
@@ -300,7 +300,7 @@ describe("DeviceStore – traceroutes & waypoints retention + merge on setHardwa
   });
 });
 
-describe("DeviceStore – persistence partialize & rehydrate", () => {
+describe("DeviceStore â€“ persistence partialize & rehydrate", () => {
   beforeEach(() => {
     idbMem.clear();
     vi.clearAllMocks();
@@ -345,7 +345,7 @@ describe("DeviceStore – persistence partialize & rehydrate", () => {
     }
   });
 
-  it("drops connections whose connect attempt never finished and resets live statuses on reload", async () => {
+  it("keeps all connection types in memory only and starts empty after reload", async () => {
     {
       const { useDeviceStore } = await freshStore(true);
       const state = useDeviceStore.getState();
@@ -379,18 +379,17 @@ describe("DeviceStore – persistence partialize & rehydrate", () => {
     {
       const { useDeviceStore } = await freshStore(true);
       const saved = useDeviceStore.getState().savedConnections;
-      expect(saved.map((c) => c.id)).toEqual([2, 3, 4]);
-      expect(saved.find((c) => c.id === 2)?.status).toBe("disconnected");
+      expect(saved).toEqual([]);
     }
   });
 
-  it("drops entries older builds left for a radio another entry reached", async () => {
+  it("discards connection records saved by older builds", async () => {
     {
       const { useDeviceStore } = await freshStore(true);
       const state = useDeviceStore.getState();
       const usb = {
         type: "serial",
-        name: "USB radio · USB 303a:1001",
+        name: "USB radio Â· USB 303a:1001",
         createdAt: 1,
         status: "online",
         usbVendorId: 0x303a,
@@ -402,11 +401,40 @@ describe("DeviceStore – persistence partialize & rehydrate", () => {
       state.addSavedConnection({ ...usb, id: 3, nodeNum: 42 });
       // Never connected, but a different radio: kept.
       state.addSavedConnection({ ...usb, id: 4, usbProductId: 0x1002 });
+      const key = "meshtastic-device-store";
+      const cached = JSON.parse(idbMem.get(key)!);
+      expect(cached.state.savedConnections).toEqual([]);
+      // Simulate upgrading from a build that stored connection targets.
+      cached.state.savedConnections = [
+        { ...usb, id: 3, nodeNum: 42, isDefault: true },
+        {
+          id: 5,
+          type: "http",
+          name: "Old network radio",
+          url: "http://192.168.1.77",
+          createdAt: 1,
+          status: "configured",
+          isDefault: true,
+        },
+        {
+          id: 6,
+          type: "bluetooth",
+          name: "Old BLE radio",
+          deviceId: "old-device-id",
+          createdAt: 1,
+          status: "configured",
+        },
+      ];
+      idbMem.set(key, JSON.stringify(cached));
     }
     {
       const { useDeviceStore } = await freshStore(true);
       const saved = useDeviceStore.getState().savedConnections;
-      expect(saved.map((c) => c.id)).toEqual([3, 4]);
+      expect(saved).toEqual([]);
+      expect(
+        JSON.parse(idbMem.get("meshtastic-device-store")!).state
+          .savedConnections,
+      ).toEqual([]);
     }
   });
 
@@ -427,7 +455,7 @@ describe("DeviceStore – persistence partialize & rehydrate", () => {
   });
 });
 
-describe("DeviceStore – remote admin access", () => {
+describe("DeviceStore â€“ remote admin access", () => {
   beforeEach(() => {
     idbMem.clear();
     vi.clearAllMocks();
@@ -455,7 +483,7 @@ describe("DeviceStore – remote admin access", () => {
 
     device.setAdminAccess(0x0c40, true, "OLD");
     device.setAdminAccess(0x0c41, true, "OLD");
-    // Regenerated in Settings → Security: the old list says nothing now.
+    // Regenerated in Settings â†’ Security: the old list says nothing now.
     device.setAdminAccess(0x0c42, true, "NEW");
     expect(state.getDevice(1)!.adminAccessNodes).toEqual([0x0c42]);
     expect(state.getDevice(1)!.adminAccessKey).toBe("NEW");
@@ -483,7 +511,7 @@ describe("DeviceStore – remote admin access", () => {
   });
 });
 
-describe("DeviceStore – sendAdminMessage", () => {
+describe("DeviceStore â€“ sendAdminMessage", () => {
   beforeEach(() => {
     idbMem.clear();
     vi.clearAllMocks();

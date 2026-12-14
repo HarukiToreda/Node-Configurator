@@ -200,7 +200,7 @@ const FeatureErrorMessage = ({ missingFeatures, tabId }: FeatureErrorProps) => {
 };
 
 const initialState: DialogState = {
-  tab: "http",
+  tab: "serial",
   name: "",
   protocol: "http",
   protocolTouched: false,
@@ -812,7 +812,7 @@ export function AddConnectionForm({
                     disabled={!canCreate}
                     className="h-auto min-h-11 px-5"
                   >
-                    {t("button.saveConnection")}
+                    {t("button.connect", { ns: "connections" })}
                   </Button>
                 </div>
               </div>

@@ -116,8 +116,15 @@ describe("OnboardingWizard", () => {
       screen.getByText(/doesn't support Web Serial, which USB/),
     ).toBeVisible();
     expect(
-      screen.getAllByRole("link", { name: "Browser support" })[0],
-    ).toHaveAttribute("href", expect.stringContaining("Web_Bluetooth_API"));
+      screen
+        .getAllByRole("link", { name: "Browser support" })
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Web_Serial_API"),
+        expect.stringContaining("Web_Bluetooth_API"),
+      ]),
+    );
     expect(screen.getByRole("radio", { name: /Wi-Fi/ })).toBeChecked();
     expect(screen.getByLabelText("Radio address")).toHaveValue(
       "meshtastic.local",
